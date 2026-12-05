@@ -1,0 +1,21 @@
+{
+  "name": "PARRY",
+  "short_name": "PARRY",
+  "description": "Local-first focus tool for Windows 11 and Chrome.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0B0C0F",
+  "theme_color": "#0B0C0F",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

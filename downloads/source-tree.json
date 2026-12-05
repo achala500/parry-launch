@@ -1,0 +1,17 @@
+{
+  "archive": "parry-client-source-v0.1.0.zip",
+  "sha256": "1b736f8ee2cee3cbba118423edb686f90460a02c82abd04b3246792522f82e07",
+  "sizeBytes": 717819,
+  "fileCount": 172,
+  "groups": {
+    "BUILD_FROM_SOURCE.md": 1,
+    "apps/desktop": 59,
+    "apps/extension": 17,
+    "apps/web": 71,
+    "package.json": 1,
+    "packages/contracts": 14,
+    "packages/ui-tokens": 7,
+    "pnpm-workspace.yaml": 1,
+    "tsconfig.base.json": 1
+  }
+}

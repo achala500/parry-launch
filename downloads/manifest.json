@@ -1,0 +1,79 @@
+{
+  "version": "0.1.0",
+  "generatedAt": "2026-12-05T12:44:08.992Z",
+  "artifacts": [
+    {
+      "id": "windows-msi",
+      "label": "Windows 11 Installer (.msi)",
+      "filename": "PARRY_0.1.0_x64_en-US.msi",
+      "readyNow": true,
+      "buildChannel": "windows_ci_release",
+      "releaseUrl": "https://github.com/parry-app/parry/releases/latest",
+      "downloadUrl": "/downloads/PARRY_0.1.0_x64_en-US.msi",
+      "smartScreenPosture": "Per-user Windows Installer, no admin prompt, no packers, asInvoker manifest",
+      "notes": "Installs to your user Programs folder with Start menu and desktop shortcuts. Remove any time from Installed apps.",
+      "sha256": "b2035c0fc35d9671f0adcd445afc196a99de34aa8aac458d9ac8653877c250c5",
+      "sizeBytes": 174592
+    },
+    {
+      "id": "windows-exe",
+      "label": "Windows 11 Setup (.exe)",
+      "filename": "PARRY_0.1.0_x64-setup.exe",
+      "readyNow": true,
+      "buildChannel": "windows_ci_release",
+      "releaseUrl": "https://github.com/parry-app/parry/releases/latest",
+      "downloadUrl": "/downloads/PARRY_0.1.0_x64-setup.exe",
+      "smartScreenPosture": "Per-user setup, no admin prompt, LZMA only, clean uninstaller",
+      "notes": "Guided setup with license page, folder choice, and a launch option at the end.",
+      "sha256": "490a9a59608d90411b9a30ae5b87b2af88cdc1b85542dec0bb7327824382fe76",
+      "sizeBytes": 250007
+    },
+    {
+      "id": "windows-msix",
+      "label": "Microsoft Store Package (.msix)",
+      "filename": "PARRY_0.1.0_x64.msix",
+      "readyNow": false,
+      "buildChannel": "microsoft_store",
+      "releaseUrl": "https://apps.microsoft.com",
+      "downloadUrl": "/downloads/PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip",
+      "smartScreenPosture": "Microsoft Store Store-signed identity — instant zero SmartScreen warnings",
+      "notes": "Store-managed updates with self-updater disabled at compile time."
+    },
+    {
+      "id": "chrome-edge-extension",
+      "label": "Chrome / Edge Extension (.zip)",
+      "filename": "PARRY-Chrome-Edge-Extension-v0.1.0.zip",
+      "readyNow": true,
+      "buildChannel": "direct_download",
+      "downloadUrl": "/downloads/PARRY-Chrome-Edge-Extension-v0.1.0.zip",
+      "sha256": "815160f99a050bc2dfbf02b1f483e0045653617dbc70bdc5fe19b5a7ec25db4e",
+      "sizeBytes": 117308,
+      "smartScreenPosture": "Static Manifest V3 bundle — zero remote scripts or unsafe eval",
+      "notes": "Includes YouTube lecture cleaner (hides Shorts, home feed, comments) and dynamic DNR rules."
+    },
+    {
+      "id": "windows-signing-kit",
+      "label": "Windows 11 Build & Signing Kit (.zip)",
+      "filename": "PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip",
+      "readyNow": true,
+      "buildChannel": "direct_download",
+      "downloadUrl": "/downloads/PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip",
+      "sha256": "d3530cfff52507f7c29dc6a9479b7e38fe256df25b7e16c9951726ef3e1a9122",
+      "sizeBytes": 4987,
+      "smartScreenPosture": "Includes asInvoker manifest, Azure Trusted Signing runner, and Defender guide",
+      "notes": "Everything required to compile, sign, register native messaging, and verify SHA-256 on Windows 11."
+    },
+    {
+      "id": "client-source",
+      "label": "Client source files (.zip)",
+      "filename": "parry-client-source-v0.1.0.zip",
+      "readyNow": true,
+      "buildChannel": "direct_download",
+      "downloadUrl": "/downloads/parry-client-source-v0.1.0.zip",
+      "smartScreenPosture": "Plain source code, no executables",
+      "notes": "172 files: desktop app, extension, website, tokens and contracts. Server and operator code excluded.",
+      "sha256": "1b736f8ee2cee3cbba118423edb686f90460a02c82abd04b3246792522f82e07",
+      "sizeBytes": 717819
+    }
+  ]
+}

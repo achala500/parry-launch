@@ -1,0 +1,45 @@
+name: Deploy PARRY to Firebase Hosting & Firestore
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify 5 download files exist
+        run: |
+          for f in \
+            PARRY_0.1.0_x64_en-US.msi \
+            PARRY_0.1.0_x64-setup.exe \
+            PARRY-Chrome-Edge-Extension-v0.1.0.zip \
+            PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip \
+            parry-client-source-v0.1.0.zip; do
+            test -s "downloads/$f"
+          done
+
+      - name: Deploy Firebase Hosting (parry-focus)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools deploy --only hosting:parry-focus --project "studysync-al-2026" --non-interactive
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Deploy Firestore Rules & Indexes (if SA has Firestore role)
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools deploy --only firestore --project "studysync-al-2026" --non-interactive
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
