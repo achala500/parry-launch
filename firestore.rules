@@ -29,9 +29,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Support & feedback tickets
+    // Public changelog releases (founder-writable)
+    match /changelogs/{releaseId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Support & feedback tickets (multi-platform)
     match /feedback/{ticketId} {
-      allow create: if request.resource.data.keys().hasAll(['email', 'subject', 'message', 'status', 'createdAt'])
+      allow create: if request.resource.data.keys().hasAll(['email', 'category', 'platform', 'subject', 'message', 'status', 'createdAt'])
         && request.resource.data.message is string
         && request.resource.data.message.size() <= 4000;
       allow read: if isFounder() || (isSignedIn() && resource.data.uid == request.auth.uid);

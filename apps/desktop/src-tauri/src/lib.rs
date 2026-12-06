@@ -13,6 +13,7 @@ use tauri_plugin_notification::NotificationExt;
 struct ParryRuntimeState {
     deep_focus_locked: AtomicBool,
     tray: Mutex<Option<TrayIcon>>,
+    monotonic_deadline: Mutex<Option<(std::time::Instant, u64)>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +158,44 @@ fn set_deep_focus_lock(state: State<'_, ParryRuntimeState>, locked: bool) {
     state.deep_focus_locked.store(locked, Ordering::SeqCst);
 }
 
+fn remaining_monotonic_secs(state: &ParryRuntimeState) -> Option<u64> {
+    let guard = state
+        .monotonic_deadline
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let (started_at, duration_sec) = (*guard)?;
+    let elapsed = started_at.elapsed().as_secs();
+    let remaining = duration_sec.saturating_sub(elapsed);
+    if remaining == 0 {
+        state.deep_focus_locked.store(false, Ordering::SeqCst);
+    }
+    Some(remaining)
+}
+
+#[tauri::command]
+fn start_monotonic_session(state: State<'_, ParryRuntimeState>, duration_sec: u64) {
+    let mut guard = state
+        .monotonic_deadline
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = Some((std::time::Instant::now(), duration_sec));
+}
+
+#[tauri::command]
+fn get_monotonic_remaining(state: State<'_, ParryRuntimeState>) -> Option<u64> {
+    remaining_monotonic_secs(&state)
+}
+
+#[tauri::command]
+fn clear_monotonic_session(state: State<'_, ParryRuntimeState>) {
+    let mut guard = state
+        .monotonic_deadline
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = None;
+    state.deep_focus_locked.store(false, Ordering::SeqCst);
+}
+
 #[tauri::command]
 fn update_tray_tooltip(state: State<'_, ParryRuntimeState>, text: String) {
     if let Ok(guard) = state.tray.lock() {
@@ -262,6 +301,7 @@ pub fn run() {
     let runtime_state = ParryRuntimeState {
         deep_focus_locked: AtomicBool::new(false),
         tray: Mutex::new(None),
+        monotonic_deadline: Mutex::new(None),
     };
 
     tauri::Builder::default()
@@ -293,6 +333,9 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     let state = window.state::<ParryRuntimeState>();
+                    if let Some(0) = remaining_monotonic_secs(&state) {
+                        state.deep_focus_locked.store(false, Ordering::SeqCst);
+                    }
                     if state.deep_focus_locked.load(Ordering::SeqCst) {
                         api.prevent_close();
                         let _ = window.hide();
@@ -323,6 +366,9 @@ pub fn run() {
                     }
                     "quit" => {
                         let state = app.state::<ParryRuntimeState>();
+                        if let Some(0) = remaining_monotonic_secs(&state) {
+                            state.deep_focus_locked.store(false, Ordering::SeqCst);
+                        }
                         if !state.deep_focus_locked.load(Ordering::SeqCst) {
                             app.exit(0);
                         }
@@ -353,6 +399,9 @@ pub fn run() {
             scan_processes,
             poll_foreground_window,
             set_deep_focus_lock,
+            start_monotonic_session,
+            get_monotonic_remaining,
+            clear_monotonic_session,
             update_tray_tooltip,
             set_launch_at_startup,
             send_desktop_notification,

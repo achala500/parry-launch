@@ -413,6 +413,53 @@ body {
   animation: parryOrbBreathe 5.5s ease-in-out infinite;
 }
 
+/* Interactive GPU Card Elevation & Specular Border */
+.parry-interactive {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 240ms var(--spring-fluid),
+    border-color 200ms var(--ease-effect),
+    background-color 200ms var(--ease-effect);
+}
+
+.parry-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--hairline-strong);
+}
+
+.parry-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    var(--accent-tonal),
+    transparent 65%
+  );
+  transition: opacity 220ms var(--ease-effect);
+}
+
+.parry-interactive:hover::after {
+  opacity: 0.75;
+}
+
+/* Scroll-triggered Reveal (GPU transform + opacity only) */
+.parry-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 420ms var(--spring-fluid),
+    transform 420ms var(--spring-fluid);
+}
+
+.parry-reveal[data-visible='true'] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .parry-badge {
   display: inline-flex;
   align-items: center;
@@ -451,6 +498,144 @@ body {
   border-color: transparent;
 }
 
+/* Magnetic Press-Morph Polish (GPU transform + radius morph) */
+.parry-btn-magnetic {
+  will-change: transform;
+  transition:
+    transform 200ms var(--spring-fast),
+    border-radius 200ms var(--spring-fast),
+    background-color 160ms var(--ease-effect),
+    border-color 160ms var(--ease-effect),
+    box-shadow 220ms var(--ease-effect);
+}
+
+.parry-btn-magnetic:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.015);
+}
+
+.parry-btn-magnetic.parry-btn-primary:hover:not(:disabled) {
+  box-shadow: 0 10px 26px -10px var(--accent);
+}
+
+.parry-btn-magnetic:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  border-radius: 13px;
+}
+
+/* GPU-only 3D Pointer-Tilting Obsidian Card */
+.parry-tilt-card {
+  transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(0);
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition:
+    transform 360ms var(--spring-fluid),
+    border-color 200ms var(--ease-effect),
+    background-color 200ms var(--ease-effect);
+}
+
+.parry-tilt-card[data-tilting='true'] {
+  transition:
+    transform 90ms linear,
+    border-color 200ms var(--ease-effect),
+    background-color 200ms var(--ease-effect);
+}
+
+.parry-tilt-card:hover {
+  transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(0);
+}
+
+/* Bespoke Studio Visual Frame & Subtle Parallax Hover Zoom */
+.parry-media-frame {
+  position: relative;
+  overflow: hidden;
+  background-color: #090a0d;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-outer);
+}
+
+.parry-media-zoom {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.01) translate3d(var(--px, 0px), var(--py, 0px), 0);
+  will-change: transform;
+  transition: transform 520ms var(--spring-fluid), opacity 320ms var(--ease-effect);
+}
+
+.parry-media-frame:hover .parry-media-zoom,
+.parry-interactive:hover .parry-media-zoom {
+  transform: scale(1.055) translate3d(var(--px, 0px), var(--py, 0px), 0);
+}
+
+/* Machined Obsidian Lens Layer inside Focus Orb */
+.parry-orb-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  transform: scale(1.06);
+  transition:
+    opacity 420ms var(--spring-fluid),
+    transform 680ms var(--spring-fluid);
+}
+
+.parry-orb-media[data-active='true'] {
+  transform: scale(1.12);
+}
+
+/* Calm Check-In Breathing Backdrop & Tactile Hold Ring */
+@keyframes parryCalmBreathe {
+  0%, 100% {
+    transform: scale(1.02);
+    opacity: 0.56;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 0.78;
+  }
+}
+
+.parry-breathe-media {
+  transition: opacity 420ms var(--spring-fluid), transform 600ms var(--spring-fluid);
+}
+
+.parry-breathe-active {
+  animation: parryCalmBreathe 6s ease-in-out infinite;
+}
+
+.parry-hold-ring {
+  transition: opacity 220ms var(--ease-effect), stroke 220ms var(--ease-effect);
+}
+
+.parry-hold-ring[data-holding='false'] {
+  transition:
+    stroke-dashoffset 280ms var(--spring-fluid),
+    opacity 220ms var(--ease-effect),
+    stroke 220ms var(--ease-effect);
+}
+
+.parry-hold-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform 180ms var(--spring-fast),
+    border-radius 180ms var(--spring-fast),
+    background-color 180ms var(--ease-effect),
+    border-color 180ms var(--ease-effect),
+    box-shadow 220ms var(--ease-effect);
+}
+
+.parry-hold-btn[data-holding='true'] {
+  transform: scale(0.97);
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px var(--accent-tonal);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -458,5 +643,13 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .parry-tilt-card,
+  .parry-tilt-card:hover,
+  .parry-media-frame:hover .parry-media-zoom,
+  .parry-interactive:hover .parry-media-zoom,
+  .parry-btn-magnetic:hover:not(:disabled) {
+    transform: none !important;
   }
 }

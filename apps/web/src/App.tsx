@@ -23,6 +23,7 @@ import {
 } from '@parry/shared';
 import { HomePage } from './pages/HomePage';
 import { PricingPage } from './pages/PricingPage';
+import { ChangelogPage } from './pages/ChangelogPage';
 import { PortalPage } from './pages/PortalPage';
 import { SupportPage } from './pages/SupportPage';
 import { LegalPage, type LegalSlug } from './pages/LegalPage';
@@ -123,7 +124,57 @@ export function App() {
     });
   }, []);
 
-  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety)$/);
+  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety|dpa)$/);
+
+  const navItems = useMemo(
+    () => [
+      { to: '/', label: t('navHome') },
+      { to: '/pricing', label: t('navPricing') },
+      { to: '/changelog', label: t('navChangelog') },
+      { to: '/support', label: t('navSupport') },
+      { to: '/app', label: t('navPortal') },
+      ...(founder ? [{ to: '/admin', label: t('navAdmin') }] : []),
+    ],
+    [t, founder],
+  );
+
+  const activeNav = legalMatch
+    ? null
+    : navItems.some((item) => item.to === path)
+      ? path
+      : '/';
+
+  const navRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pillStyle, setPillStyle] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 4,
+    width: 0,
+    visible: false,
+  });
+
+  useEffect(() => {
+    const updatePill = () => {
+      if (!activeNav) {
+        setPillStyle((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      const el = navRefs.current[activeNav];
+      if (el) {
+        setPillStyle({ left: el.offsetLeft, width: el.offsetWidth, visible: true });
+      }
+    };
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeNav, locale, founder]);
+
+  const footerLegalLinks: Array<{ slug: LegalSlug; label: string }> = [
+    { slug: 'privacy', label: 'Privacy' },
+    { slug: 'terms', label: 'Terms' },
+    { slug: 'refunds', label: 'Refunds' },
+    { slug: 'safety', label: 'Safety' },
+    { slug: 'dpa', label: 'DPA' },
+    { slug: 'licenses', label: 'Licenses' },
+  ];
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--canvas)' }}>
@@ -172,19 +223,24 @@ export function App() {
             </span>
           </button>
 
-          <nav style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            {[
-              { to: '/', label: t('navHome') },
-              { to: '/pricing', label: t('navPricing') },
-              { to: '/support', label: t('navSupport') },
-              { to: '/app', label: t('navPortal') },
-              ...(founder ? [{ to: '/admin', label: t('navAdmin') }] : []),
-            ].map((item) => (
+          <nav className="parry-tabs" aria-label="Primary navigation">
+            <div
+              className="parry-tab-pill"
+              style={{
+                width: pillStyle.width,
+                transform: `translateX(${pillStyle.left}px)`,
+                opacity: pillStyle.visible ? 1 : 0,
+              }}
+            />
+            {navItems.map((item) => (
               <button
                 key={item.to}
+                ref={(el) => {
+                  navRefs.current[item.to] = el;
+                }}
                 type="button"
-                className={`parry-btn ${path === item.to ? 'parry-btn-tonal' : 'parry-btn-ghost'}`}
-                style={{ height: 34, padding: '0 12px', fontSize: 13 }}
+                className="parry-tab-btn"
+                data-active={activeNav === item.to}
                 onClick={() => navigate(item.to)}
               >
                 {item.label}
@@ -226,6 +282,7 @@ export function App() {
             }}
           />
         )}
+        {path === '/changelog' && <ChangelogPage />}
         {path === '/app' && (
           <PortalPage
             user={user}
@@ -250,6 +307,7 @@ export function App() {
         {path === '/admin' && <AdminPage user={user} isFounder={founder} t={t} />}
         {path !== '/' &&
           path !== '/pricing' &&
+          path !== '/changelog' &&
           path !== '/app' &&
           path !== '/support' &&
           path !== '/admin' &&
@@ -279,14 +337,21 @@ export function App() {
         >
           <span>PARRY · Calm focus for Windows</span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            {(['privacy', 'terms', 'refunds', 'licenses', 'safety'] as LegalSlug[]).map((slug) => (
+            <button
+              type="button"
+              onClick={() => navigate('/changelog')}
+              style={{ background: 'none', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', fontSize: 12.5, padding: 0 }}
+            >
+              {t('navChangelog')}
+            </button>
+            {footerLegalLinks.map((item) => (
               <button
-                key={slug}
+                key={item.slug}
                 type="button"
-                onClick={() => navigate(`/legal/${slug}`)}
+                onClick={() => navigate(`/legal/${item.slug}`)}
                 style={{ background: 'none', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', fontSize: 12.5, padding: 0 }}
               >
-                {slug.charAt(0).toUpperCase() + slug.slice(1)}
+                {item.label}
               </button>
             ))}
           </div>

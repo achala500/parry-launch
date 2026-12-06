@@ -27,8 +27,9 @@ export const en = {
   navTelemetry: 'Telemetry',
   navSettings: 'Settings',
   navPricing: 'Pricing',
+  navChangelog: 'Changelog',
   navSupport: 'Support',
-  navPortal: 'Account portal',
+  navPortal: 'Account',
   navAdmin: 'Admin',
   navHome: 'Overview',
 

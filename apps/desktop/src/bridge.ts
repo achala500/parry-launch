@@ -83,6 +83,35 @@ export async function setDeepFocusLock(locked: boolean): Promise<void> {
   }
 }
 
+export async function startMonotonicSession(durationSec: number): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('start_monotonic_session', {
+      durationSec: Math.max(0, Math.floor(durationSec)),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function getMonotonicRemaining(): Promise<number | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await invoke<number | null>('get_monotonic_remaining');
+  } catch {
+    return null;
+  }
+}
+
+export async function clearMonotonicSession(): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('clear_monotonic_session');
+  } catch {
+    // ignore
+  }
+}
+
 export async function updateTrayTooltip(text: string): Promise<void> {
   if (!isNativeShell()) return;
   try {

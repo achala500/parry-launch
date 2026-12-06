@@ -74,18 +74,53 @@ function FocusOrb({
 
   return (
     <div style={{ position: 'relative', width: 272, height: 272, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {/* Layered GPU-composited Focus Prism Orb */}
+      {/* Machined Obsidian Glass Hardware Lens */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          width: 214,
+          height: 214,
+          borderRadius: 9999,
+          overflow: 'hidden',
+          backgroundColor: '#090a0d',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          boxShadow: 'inset 0 0 28px rgba(0, 0, 0, 0.72)',
+        }}
+      >
+        <img
+          src="/visuals/hero-prism.jpg"
+          alt=""
+          className="parry-orb-media"
+          data-active={active}
+          style={{
+            opacity: active ? 0.62 : 0.42,
+            maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 46%, rgba(0,0,0,0.08) 84%, rgba(0,0,0,0) 100%)',
+            WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 46%, rgba(0,0,0,0.08) 84%, rgba(0,0,0,0) 100%)',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(9, 10, 13, 0.56) 0%, rgba(9, 10, 13, 0.22) 60%, rgba(9, 10, 13, 0.64) 100%)',
+          }}
+        />
+      </div>
+
+      {/* Layered GPU-composited Focus Prism Orb Ring */}
       <svg
         width="272"
         height="272"
         viewBox="0 0 272 272"
         className={active ? 'parry-orb-active' : undefined}
-        style={{ position: 'absolute', inset: 0 }}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
       >
         <defs>
           <radialGradient id="parryOrbCore" cx="50%" cy="45%" r="55%">
-            <stop offset="0%" stopColor={glowColor} stopOpacity={active ? '0.26' : '0.14'} />
-            <stop offset="68%" stopColor="var(--s)" stopOpacity="0.06" />
+            <stop offset="0%" stopColor={glowColor} stopOpacity={active ? '0.24' : '0.12'} />
+            <stop offset="68%" stopColor="var(--s)" stopOpacity="0.04" />
             <stop offset="100%" stopColor="var(--canvas)" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="parryOrbRing" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -99,7 +134,7 @@ function FocusOrb({
         <polygon
           points="136,36 222,86 222,186 136,236 50,186 50,86"
           fill="none"
-          stroke="var(--hairline)"
+          stroke="rgba(255, 255, 255, 0.1)"
           strokeWidth="1"
         />
         <circle cx="136" cy="136" r={radius} fill="none" stroke="var(--s-high)" strokeWidth="8" />
@@ -118,11 +153,30 @@ function FocusOrb({
         />
       </svg>
 
-      <div style={{ position: 'relative', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="tabular display-tight" style={{ fontSize: 48, fontWeight: 700, lineHeight: 1.05 }}>
+      <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span
+          className="tabular display-tight"
+          style={{
+            fontSize: 48,
+            fontWeight: 700,
+            lineHeight: 1.05,
+            color: '#f5f7fa',
+            textShadow: '0 2px 14px rgba(9, 10, 13, 0.85)',
+          }}
+        >
           {clockText}
         </span>
-        <span style={{ fontSize: 13, color: 'var(--ink-2)', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span
+          style={{
+            fontSize: 13,
+            color: 'rgba(245, 247, 250, 0.78)',
+            maxWidth: 180,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            textShadow: '0 1px 10px rgba(9, 10, 13, 0.85)',
+          }}
+        >
           {subtitle}
         </span>
       </div>

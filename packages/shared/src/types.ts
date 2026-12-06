@@ -18,8 +18,8 @@ export interface EnforcementPolicy {
 export interface FocusSchedule {
   id: string;
   label: string;
-  days: number[]; // 0=Sun..6=Sat
-  startTime: string; // HH:mm
+  days: number[];
+  startTime: string;
   durationMin: number;
   policyId: string;
   enabled: boolean;
@@ -95,15 +95,35 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+export type FeedbackPlatform = 'windows_11' | 'windows_10' | 'browser_extension' | 'web_portal';
+export type FeedbackCategory = 'feature' | 'bug' | 'billing' | 'support';
+export type FeedbackPriority = 'low' | 'normal' | 'high';
+
 export interface FeedbackTicket {
   id?: string;
   uid: string | null;
   email: string;
-  category: 'support' | 'bug' | 'billing' | 'enterprise';
+  category: FeedbackCategory;
+  platform: FeedbackPlatform;
+  priority: FeedbackPriority;
+  appVersion: string;
   subject: string;
   message: string;
   status: 'open' | 'in_review' | 'resolved';
+  adminNote?: string;
   createdAt: string;
+}
+
+export interface ChangelogEntry {
+  id?: string;
+  version: string;
+  title: string;
+  date: string;
+  channel: 'stable' | 'beta';
+  platforms: string[];
+  summary: string;
+  highlights: string[];
+  published: boolean;
 }
 
 export interface VipLink {
