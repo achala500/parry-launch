@@ -15,23 +15,41 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'FOUNDER';
     }
 
-    // Users can read and write their own profile document.
+    // Per-user profile and nested state (policies, schedules, sessions)
     match /users/{uid} {
       allow read, write: if isOwner(uid) || isFounder();
     }
+    match /users/{uid}/{subpath=**} {
+      allow read, write: if isOwner(uid) || isFounder();
+    }
 
-    // Admin registry is readable only by the matching uid and never client-writable.
+    // Admin registry: owner read-only, never client-writable
     match /admins/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
     }
 
-    // Feedback tickets: anyone authenticated (or public support form) can create;
-    // users can read their own tickets; Founder admin can read/update/delete all.
+    // Support & feedback tickets
     match /feedback/{ticketId} {
-      allow create: if true;
+      allow create: if request.resource.data.keys().hasAll(['email', 'subject', 'message', 'status', 'createdAt'])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 4000;
       allow read: if isFounder() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow update, delete: if isFounder();
+    }
+
+    // Consent-based batched behavioral telemetry
+    match /telemetry_batches/{batchId} {
+      allow create: if request.resource.data.keys().hasAll(['sessionId', 'app', 'createdAt', 'eventCount', 'events'])
+        && request.resource.data.app in ['web', 'desktop']
+        && request.resource.data.eventCount is int
+        && request.resource.data.eventCount > 0
+        && request.resource.data.eventCount <= 80
+        && request.resource.data.events is list
+        && request.resource.data.events.size() <= 80;
+      allow read: if isFounder();
+      allow update: if false;
+      allow delete: if isFounder() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
 
     // Founder-only collections
@@ -45,17 +63,6 @@ service cloud.firestore {
 
     match /admin_audit_logs/{logId} {
       allow read, write: if isFounder();
-    }
-
-    // Licenses readable by owner or Founder
-    match /licenses/{licenseId} {
-      allow read: if isFounder() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow write: if isFounder();
-    }
-
-    // Custom App Groups readable/writable by owner or Founder
-    match /app_groups/{uid} {
-      allow read, write: if isOwner(uid) || isFounder();
     }
 
     // Default deny everywhere else

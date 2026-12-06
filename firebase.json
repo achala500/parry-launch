@@ -1,25 +1,11 @@
 {
   "hosting": {
     "site": "parry-focus",
-    "public": ".",
+    "public": "apps/web/dist",
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**",
-      "downloads/*.exe",
-      "downloads/*.msi"
-    ],
-    "redirects": [
-      {
-        "source": "/downloads/PARRY_0.1.0_x64_en-US.msi",
-        "destination": "https://github.com/achala500/parry-launch/raw/main/downloads/PARRY_0.1.0_x64_en-US.msi",
-        "type": 302
-      },
-      {
-        "source": "/downloads/PARRY_0.1.0_x64-setup.exe",
-        "destination": "https://github.com/achala500/parry-launch/raw/main/downloads/PARRY_0.1.0_x64-setup.exe",
-        "type": 302
-      }
+      "**/node_modules/**"
     ],
     "rewrites": [
       {
@@ -56,27 +42,5 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
-  },
-  "storage": {
-    "rules": "storage.rules"
-  },
-  "emulators": {
-    "auth": {
-      "port": 9099
-    },
-    "firestore": {
-      "port": 8080
-    },
-    "hosting": {
-      "port": 5000
-    },
-    "storage": {
-      "port": 9199
-    },
-    "ui": {
-      "enabled": true,
-      "port": 4000
-    },
-    "singleProjectMode": true
   }
 }

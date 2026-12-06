@@ -1,0 +1,17 @@
+{
+  "name": "parry-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@parry/web",
+    "dev:desktop": "npm run dev --workspace=@parry/desktop",
+    "build:web": "npm run build --workspace=@parry/web",
+    "build:desktop": "npm run build --workspace=@parry/desktop",
+    "typecheck": "npm run typecheck --workspace=@parry/shared && npm run typecheck --workspace=@parry/web && npm run typecheck --workspace=@parry/desktop",
+    "build": "npm run build:web && npm run build:desktop"
+  }
+}

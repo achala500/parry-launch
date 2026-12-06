@@ -1,0 +1,462 @@
+/* PARRY Platform — Obsidian Titanium & Alabaster Studio Design System */
+
+:root,
+[data-theme='dark'] {
+  --canvas: #090a0d;
+  --s-low: #111318;
+  --s: #181b22;
+  --s-high: #222630;
+  --ink: #f5f7fa;
+  --ink-2: #8e96a8;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-tonal: rgba(59, 130, 246, 0.14);
+  --accent-ink: #ffffff;
+
+  --status-active: #10b981;
+  --status-active-tonal: rgba(16, 185, 129, 0.14);
+  --status-warn: #f59e0b;
+  --status-warn-tonal: rgba(245, 158, 11, 0.14);
+  --status-danger: #ef4444;
+  --status-danger-tonal: rgba(239, 68, 68, 0.14);
+
+  --radius-outer: 24px;
+  --radius-mid: 16px;
+  --radius-inner: 10px;
+  --radius-pill: 9999px;
+  --control-h: 40px;
+  --control-h-lg: 44px;
+
+  --spring-fast: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --spring-default: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --spring-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-effect: cubic-bezier(0.2, 0, 0, 1);
+
+  --font-sans: 'Inter', -apple-system, 'SF Pro Text', 'Segoe UI', 'Hiragino Sans',
+    'Yu Gothic UI', 'Malgun Gothic', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-theme='light'] {
+  --canvas: #f5f6f8;
+  --s-low: #eceef2;
+  --s: #ffffff;
+  --s-high: #e2e6ee;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --hairline: rgba(15, 23, 42, 0.08);
+  --hairline-strong: rgba(15, 23, 42, 0.15);
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-tonal: rgba(37, 99, 235, 0.12);
+  --accent-ink: #ffffff;
+
+  --status-active: #059669;
+  --status-active-tonal: rgba(5, 150, 105, 0.12);
+  --status-warn: #d97706;
+  --status-warn-tonal: rgba(217, 119, 6, 0.12);
+  --status-danger: #dc2626;
+  --status-danger-tonal: rgba(220, 38, 38, 0.12);
+}
+
+[data-accent='blue'] {
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-tonal: rgba(59, 130, 246, 0.14);
+  --accent-ink: #ffffff;
+}
+[data-theme='light'][data-accent='blue'] {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-tonal: rgba(37, 99, 235, 0.12);
+}
+
+[data-accent='monochrome'] {
+  --accent: #f5f7fa;
+  --accent-hover: #e2e8f0;
+  --accent-tonal: rgba(245, 247, 250, 0.12);
+  --accent-ink: #090a0d;
+}
+[data-theme='light'][data-accent='monochrome'] {
+  --accent: #111318;
+  --accent-hover: #1e293b;
+  --accent-tonal: rgba(17, 19, 24, 0.1);
+  --accent-ink: #ffffff;
+}
+
+[data-accent='emerald'] {
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-tonal: rgba(16, 185, 129, 0.14);
+  --accent-ink: #052e16;
+}
+[data-theme='light'][data-accent='emerald'] {
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-tonal: rgba(5, 150, 105, 0.12);
+  --accent-ink: #ffffff;
+}
+
+[data-accent='crimson'] {
+  --accent: #ef4444;
+  --accent-hover: #f87171;
+  --accent-tonal: rgba(239, 68, 68, 0.14);
+  --accent-ink: #ffffff;
+}
+[data-theme='light'][data-accent='crimson'] {
+  --accent: #dc2626;
+  --accent-hover: #b91c1c;
+  --accent-tonal: rgba(220, 38, 38, 0.12);
+  --accent-ink: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.display-tight {
+  letter-spacing: -0.04em;
+}
+
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.parry-surface {
+  background-color: var(--s);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-outer);
+}
+
+.parry-surface-low {
+  background-color: var(--s-low);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-outer);
+}
+
+.parry-surface-high {
+  background-color: var(--s-high);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-mid);
+}
+
+.parry-grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.col-span-12 { grid-column: span 12 / span 12; }
+.col-span-8 { grid-column: span 8 / span 8; }
+.col-span-7 { grid-column: span 7 / span 7; }
+.col-span-5 { grid-column: span 5 / span 5; }
+.col-span-4 { grid-column: span 4 / span 4; }
+
+@media (max-width: 960px) {
+  .col-span-8,
+  .col-span-7,
+  .col-span-5,
+  .col-span-4 {
+    grid-column: span 12 / span 12;
+  }
+}
+
+.parry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--control-h);
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background-color: var(--s-high);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    transform 180ms var(--spring-fast),
+    border-radius 180ms var(--spring-fast),
+    background-color 160ms var(--ease-effect),
+    border-color 160ms var(--ease-effect),
+    opacity 160ms var(--ease-effect);
+}
+
+.parry-btn:hover:not(:disabled) {
+  border-color: var(--hairline-strong);
+  background-color: var(--s);
+}
+
+.parry-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  border-radius: 14px;
+}
+
+.parry-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.parry-btn-lg {
+  height: var(--control-h-lg);
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.parry-btn-primary {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.parry-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: transparent;
+}
+
+.parry-btn-tonal {
+  background-color: var(--accent-tonal);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.parry-btn-tonal:hover:not(:disabled) {
+  opacity: 0.9;
+  background-color: var(--accent-tonal);
+}
+
+.parry-btn-danger {
+  background-color: var(--status-danger-tonal);
+  color: var(--status-danger);
+  border-color: transparent;
+}
+
+.parry-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.parry-btn-ghost:hover:not(:disabled) {
+  color: var(--ink);
+  background-color: var(--s-high);
+  border-color: transparent;
+}
+
+.parry-input,
+.parry-select,
+.parry-textarea {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 12px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--hairline);
+  background-color: var(--s-low);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 160ms var(--ease-effect), background-color 160ms var(--ease-effect);
+}
+
+.parry-textarea {
+  padding: 10px 12px;
+  min-height: 88px;
+  resize: vertical;
+}
+
+.parry-input:focus,
+.parry-select:focus,
+.parry-textarea:focus {
+  border-color: var(--accent);
+}
+
+.parry-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background-color: var(--s-high);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms var(--ease-effect), border-color 180ms var(--ease-effect);
+}
+
+.parry-switch[data-checked='true'] {
+  background-color: var(--accent);
+  border-color: transparent;
+}
+
+.parry-switch-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background-color: var(--ink);
+  transform: translateX(0);
+  transition: transform 220ms var(--spring-default);
+}
+
+.parry-switch[data-checked='true'] .parry-switch-thumb {
+  transform: translateX(20px);
+  background-color: var(--accent-ink);
+}
+
+.parry-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--s-low);
+  border: 1px solid var(--hairline);
+}
+
+.parry-tab-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 160ms var(--ease-effect);
+}
+
+.parry-tab-btn[data-active='true'] {
+  color: var(--ink);
+}
+
+.parry-tab-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--s-high);
+  border: 1px solid var(--hairline-strong);
+  transition: transform 260ms var(--spring-fluid), width 260ms var(--spring-fluid);
+  pointer-events: none;
+}
+
+@keyframes parryFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.parry-enter {
+  animation: parryFadeSlide 240ms var(--spring-fluid) both;
+}
+.parry-stagger-1 { animation-delay: 35ms; }
+.parry-stagger-2 { animation-delay: 70ms; }
+.parry-stagger-3 { animation-delay: 105ms; }
+.parry-stagger-4 { animation-delay: 140ms; }
+.parry-stagger-5 { animation-delay: 175ms; }
+.parry-stagger-6 { animation-delay: 210ms; }
+.parry-stagger-7 { animation-delay: 240ms; }
+
+/* Active Focus Orb breathing (strictly gated on active state, GPU-only) */
+@keyframes parryOrbBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+.parry-orb-active {
+  animation: parryOrbBreathe 5.5s ease-in-out infinite;
+}
+
+.parry-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  background-color: var(--s-high);
+  color: var(--ink-2);
+  border: 1px solid var(--hairline);
+}
+
+.parry-badge-active {
+  background-color: var(--status-active-tonal);
+  color: var(--status-active);
+  border-color: transparent;
+}
+
+.parry-badge-accent {
+  background-color: var(--accent-tonal);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.parry-badge-warn {
+  background-color: var(--status-warn-tonal);
+  color: var(--status-warn);
+  border-color: transparent;
+}
+
+.parry-badge-danger {
+  background-color: var(--status-danger-tonal);
+  color: var(--status-danger);
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
