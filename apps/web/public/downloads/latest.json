@@ -1,7 +1,7 @@
 {
-  "version": "0.2.0",
   "notes": "PARRY v0.2.0 for Windows - easy browser sign-in, personalized account profiles, reliable focus timers, and built-in help and support.",
-  "pub_date": "2026-12-06T04:48:00Z",
+  "pub_date": "2026-12-06T09:28:32Z",
+  "version": "0.2.0",
   "platforms": {
     "windows-x86_64": {
       "signature": "",
