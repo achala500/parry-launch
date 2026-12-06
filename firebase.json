@@ -5,7 +5,21 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "downloads/*.exe",
+      "downloads/*.msi"
+    ],
+    "redirects": [
+      {
+        "source": "/downloads/PARRY_0.1.0_x64_en-US.msi",
+        "destination": "https://github.com/achala500/parry-launch/raw/main/downloads/PARRY_0.1.0_x64_en-US.msi",
+        "type": 302
+      },
+      {
+        "source": "/downloads/PARRY_0.1.0_x64-setup.exe",
+        "destination": "https://github.com/achala500/parry-launch/raw/main/downloads/PARRY_0.1.0_x64-setup.exe",
+        "type": 302
+      }
     ],
     "rewrites": [
       {
@@ -34,7 +48,8 @@
         "source": "/downloads/**",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=3600" },
-          { "key": "X-Content-Type-Options", "value": "nosniff" }
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Access-Control-Allow-Origin", "value": "*" }
         ]
       }
     ]
