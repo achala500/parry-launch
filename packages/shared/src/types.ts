@@ -223,9 +223,9 @@ export const DEFAULT_RUNTIME_CONFIG: SystemRuntimeConfig = {
   allowSignups: true,
   regionalPricingEnabled: true,
   downloadsEnabled: true,
-  latestVersion: '0.3.0',
+  latestVersion: '0.4.0',
   releaseNotes:
-    'PARRY 0.3.0 — Real Windows app picker with native icons, 400ms AV-safe shield overlay, automatic Screen Time insights, and emergency safety override.',
+    'PARRY 0.4.0 — Real signed auto-updater with verified SHA-256 fallback, instant restart-and-install, and silky GPU spring animations.',
   updateUrgency: 'silent',
   updatedAt: '',
   updatedBy: '',

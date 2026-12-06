@@ -1,6 +1,6 @@
 [package]
 name = "parry-desktop"
-version = "0.3.0"
+version = "0.4.0"
 description = "PARRY Focus Workspace"
 authors = ["PARRY"]
 edition = "2021"
@@ -27,6 +27,10 @@ sysinfo = "0.33"
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.23"
 chrono = { version = "0.4", features = ["clock"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+futures-util = "0.3"
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

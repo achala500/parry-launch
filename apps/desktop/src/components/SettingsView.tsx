@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Bell, Cpu, Download, FileText, Moon, Shield, Sun, User } from 'lucide-react';
 import {
   LanguageSwitcher,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   TOS_VERSION,
   formatLocaleDate,
   formatLocaleNumber,
@@ -115,7 +119,12 @@ export function SettingsView({
   const trackedMins = Math.max(0, Math.round((diag?.todayScreenTimeSec ?? 0) / 60));
 
   return (
-    <div className="parry-grid-12 parry-enter">
+    <motion.div
+      className="parry-grid-12"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       <section
         className="parry-surface col-span-7"
         style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}
@@ -124,7 +133,10 @@ export function SettingsView({
           <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
             {t('appearanceTitle')}
           </h2>
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.015 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn parry-btn-tonal"
             style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
@@ -132,33 +144,53 @@ export function SettingsView({
           >
             <User size={14} />
             <span>{v3('accountSectionLabel')}</span>
-          </button>
+          </motion.button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-          <button
-            type="button"
-            className={`parry-btn parry-btn-lg ${theme === 'dark' ? 'parry-btn-primary' : ''}`}
-            onClick={() => onChangeTheme('dark')}
-          >
-            <Moon size={15} />
-            <span>{t('themeDark')}</span>
-          </button>
-          <button
-            type="button"
-            className={`parry-btn parry-btn-lg ${theme === 'light' ? 'parry-btn-primary' : ''}`}
-            onClick={() => onChangeTheme('light')}
-          >
-            <Sun size={15} />
-            <span>{t('themeLight')}</span>
-          </button>
-          <button
-            type="button"
-            className={`parry-btn parry-btn-lg ${theme === 'system' ? 'parry-btn-primary' : ''}`}
-            onClick={() => onChangeTheme('system')}
-          >
-            <span>{dx('themeSystem')}</span>
-          </button>
+          {(
+            [
+              { id: 'dark' as const, label: t('themeDark'), icon: <Moon size={15} /> },
+              { id: 'light' as const, label: t('themeLight'), icon: <Sun size={15} /> },
+              { id: 'system' as const, label: dx('themeSystem'), icon: null },
+            ]
+          ).map((item) => {
+            const active = theme === item.id;
+            return (
+              <motion.button
+                key={item.id}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
+                type="button"
+                className="parry-btn parry-btn-lg"
+                style={{
+                  position: 'relative',
+                  fontSize: 12.5,
+                  color: active ? '#fff' : 'var(--ink)',
+                  borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                  backgroundColor: active ? 'transparent' : 'var(--s-low)',
+                }}
+                onClick={() => onChangeTheme(item.id)}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-theme-pill"
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      backgroundColor: 'var(--accent)',
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  {item.icon}
+                  <span>{item.label}</span>
+                </span>
+              </motion.button>
+            );
+          })}
         </div>
 
         <div>
@@ -166,27 +198,56 @@ export function SettingsView({
             {t('accentPresetLabel')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-            {ACCENT_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className={`parry-btn ${accent === preset.id ? 'parry-btn-tonal' : ''}`}
-                style={{ justifyContent: 'flex-start' }}
-                onClick={() => onChangeAccent(preset.id)}
-              >
-                <span
+            {ACCENT_PRESETS.map((preset) => {
+              const selected = accent === preset.id;
+              return (
+                <motion.button
+                  key={preset.id}
+                  whileHover={{ y: -1, scale: 1.01 }}
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  className="parry-btn"
                   style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: 9999,
-                    backgroundColor: preset.swatch,
-                    border: '1px solid var(--hairline-strong)',
-                    flexShrink: 0,
+                    position: 'relative',
+                    justifyContent: 'flex-start',
+                    color: selected ? 'var(--accent-text)' : 'var(--ink)',
+                    borderColor: selected ? 'transparent' : 'var(--hairline-strong)',
+                    backgroundColor: 'transparent',
                   }}
-                />
-                <span>{t(preset.key)}</span>
-              </button>
-            ))}
+                  onClick={() => onChangeAccent(preset.id)}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="settings-accent-pill"
+                      transition={SPRING_FAST}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 'inherit',
+                        backgroundColor: 'var(--accent-tonal)',
+                        border: '1px solid var(--accent-border)',
+                      }}
+                    />
+                  )}
+                  <motion.span
+                    animate={{ scale: selected ? 1.18 : 1 }}
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'relative',
+                      zIndex: 1,
+                      width: 14,
+                      height: 14,
+                      borderRadius: 9999,
+                      backgroundColor: preset.swatch,
+                      border: '1px solid var(--hairline-strong)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ position: 'relative', zIndex: 1 }}>{t(preset.key)}</span>
+                </motion.button>
+              );
+            })}
           </div>
         </div>
 
@@ -244,7 +305,8 @@ export function SettingsView({
               <div style={{ fontSize: 13.5 }}>{t('launchAtStartup')}</div>
               <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{t('globalHotkeyHint')}</div>
             </div>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
               role="switch"
               aria-checked={launchAtStartup}
@@ -254,7 +316,7 @@ export function SettingsView({
               onClick={() => onToggleStartup(!launchAtStartup)}
             >
               <span className="parry-switch-thumb" />
-            </button>
+            </motion.button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -265,7 +327,8 @@ export function SettingsView({
                 <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{v3('soundAlertsSub')}</div>
               </div>
             </div>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
               role="switch"
               aria-checked={soundEnabled}
@@ -275,7 +338,7 @@ export function SettingsView({
               onClick={() => onToggleSound(!soundEnabled)}
             >
               <span className="parry-switch-thumb" />
-            </button>
+            </motion.button>
           </div>
         </div>
       </section>
@@ -321,7 +384,24 @@ export function SettingsView({
               <span>{v3('engineDiagnosticsTitle')}</span>
             </div>
             <span className={`parry-badge ${diag?.shieldEnforcing ? 'parry-badge-active' : ''}`} style={{ height: 22, fontSize: 11 }}>
-              {diag?.shieldEnforcing ? v3('engineShieldEnforcing') : v3('engineShieldStandby')}
+              <motion.span
+                animate={{
+                  scale: diag?.shieldEnforcing ? [1, 1.4, 1] : 1,
+                  opacity: diag?.shieldEnforcing ? [0.8, 1, 0.8] : 0.7,
+                }}
+                transition={{
+                  repeat: diag?.shieldEnforcing ? Infinity : 0,
+                  duration: 1.8,
+                  ease: 'easeInOut',
+                }}
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 9999,
+                  backgroundColor: diag?.shieldEnforcing ? 'var(--status-active)' : 'var(--ink-2)',
+                }}
+              />
+              <span>{diag?.shieldEnforcing ? v3('engineShieldEnforcing') : v3('engineShieldStandby')}</span>
             </span>
           </div>
 
@@ -337,10 +417,13 @@ export function SettingsView({
           </div>
 
           <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-            {diag?.nativeReady ? v3('engineStatusReady') : v3('engineStatusBrowserPreview')} · v{diag?.appVersion || '0.3.0'}
+            {diag?.nativeReady ? v3('engineStatusReady') : v3('engineStatusBrowserPreview')} · v{diag?.appVersion || '0.4.0'}
           </div>
 
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.012 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn parry-btn-tonal"
             style={{ height: 34, fontSize: 12.5 }}
@@ -348,10 +431,20 @@ export function SettingsView({
           >
             <Shield size={14} />
             <span>{v3('testShieldBtn')}</span>
-          </button>
-          {shieldNotice && (
-            <div style={{ fontSize: 12, color: 'var(--status-active)' }}>{shieldNotice}</div>
-          )}
+          </motion.button>
+          <AnimatePresence>
+            {shieldNotice && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={SPRING_FAST}
+                style={{ fontSize: 12, color: 'var(--status-active)' }}
+              >
+                {shieldNotice}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
@@ -361,7 +454,8 @@ export function SettingsView({
               {t('privacyDiagnosticsDesc')}
             </p>
           </div>
-          <button
+          <motion.button
+            whileTap={{ scale: 0.94 }}
             type="button"
             role="switch"
             aria-checked={analyticsConsent}
@@ -371,7 +465,7 @@ export function SettingsView({
             onClick={() => onToggleAnalytics(!analyticsConsent)}
           >
             <span className="parry-switch-thumb" />
-          </button>
+          </motion.button>
         </div>
 
         <div
@@ -384,16 +478,40 @@ export function SettingsView({
           }}
         >
           <div style={{ fontWeight: 600, fontSize: 14 }}>{t('updatesSection')}</div>
-          <button
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn"
             disabled={checking}
             onClick={() => void handleUpdateCheck()}
           >
-            <Download size={15} />
+            <motion.span
+              animate={checking ? { rotate: 360 } : { rotate: 0 }}
+              transition={
+                checking
+                  ? { repeat: Infinity, duration: 1, ease: 'linear' }
+                  : SPRING_FAST
+              }
+              style={{ display: 'inline-flex' }}
+            >
+              <Download size={15} />
+            </motion.span>
             <span>{t('checkUpdates')}</span>
-          </button>
-          {updateMsg && <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>{updateMsg}</div>}
+          </motion.button>
+          <AnimatePresence>
+            {updateMsg && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={SPRING_FAST}
+                style={{ fontSize: 12.5, color: 'var(--ink-2)' }}
+              >
+                {updateMsg}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <div
@@ -416,12 +534,18 @@ export function SettingsView({
               {formatLocaleDate(locale, tosAcceptedAt)}
             </div>
           )}
-          <button type="button" className="parry-btn" onClick={onOpenTerms}>
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
+            type="button"
+            className="parry-btn"
+            onClick={onOpenTerms}
+          >
             <FileText size={15} />
             <span>{t('tosReadAgain')}</span>
-          </button>
+          </motion.button>
         </div>
       </aside>
-    </div>
+    </motion.div>
   );
 }

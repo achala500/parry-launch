@@ -3,6 +3,9 @@ import { motion } from 'motion/react';
 import { Lock, ShieldCheck } from 'lucide-react';
 import {
   OpticalPrismCanvas,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   formatLocaleNumber,
   type InterceptionEvent,
   type Locale,
@@ -156,9 +159,9 @@ export function ShieldOverlayCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.985 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.24 }}
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
       className="parry-surface parry-grain"
       style={{
         padding: '32px 28px',
@@ -182,7 +185,7 @@ export function ShieldOverlayCard({
         </span>
       </div>
 
-      {/* Real Extracted Windows App Icon + Breathing Ring */}
+      {/* Real Extracted Windows App Icon + Breathing Rings */}
       <div
         style={{
           position: 'relative',
@@ -193,6 +196,31 @@ export function ShieldOverlayCard({
           justifyContent: 'center',
         }}
       >
+        <motion.div
+          aria-hidden="true"
+          animate={{ scale: [0.92, 1.15, 0.92], opacity: [0.32, 0.08, 0.32] }}
+          transition={{ repeat: Infinity, duration: 3.8, ease: 'easeInOut' }}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 9999,
+            border: '1px solid var(--accent-border)',
+            pointerEvents: 'none',
+          }}
+        />
+        <motion.div
+          aria-hidden="true"
+          animate={{ scale: [1.06, 0.9, 1.06], opacity: [0.16, 0.4, 0.16] }}
+          transition={{ repeat: Infinity, duration: 3.8, ease: 'easeInOut' }}
+          style={{
+            position: 'absolute',
+            inset: 14,
+            borderRadius: 9999,
+            border: '1px solid var(--accent-border)',
+            pointerEvents: 'none',
+          }}
+        />
+
         <div
           aria-hidden="true"
           style={{
@@ -201,7 +229,7 @@ export function ShieldOverlayCard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            opacity: breatheLeft > 0 ? 0.55 : 0.4,
+            opacity: breatheLeft > 0 ? 0.65 : 0.45,
             pointerEvents: 'none',
           }}
         >
@@ -235,7 +263,9 @@ export function ShieldOverlayCard({
           />
         </svg>
 
-        <div
+        <motion.div
+          animate={{ y: [0, -2.5, 0] }}
+          transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut' }}
           style={{
             position: 'absolute',
             inset: 0,
@@ -262,7 +292,7 @@ export function ShieldOverlayCard({
               <span>{t('difficultyDeepFocus')}</span>
             </span>
           ) : null}
-        </div>
+        </motion.div>
       </div>
 
       <div>
@@ -276,7 +306,9 @@ export function ShieldOverlayCard({
 
       {/* Primary Action: Calmly Return to Focus */}
       <motion.button
-        whileTap={{ scale: 0.975 }}
+        whileHover={{ y: -2, scale: 1.02 }}
+        whileTap={TAP_PRESS}
+        transition={SPRING_FAST}
         type="button"
         className="parry-btn parry-btn-primary parry-btn-lg"
         style={{ width: '100%', maxWidth: 260 }}
@@ -289,19 +321,32 @@ export function ShieldOverlayCard({
       {/* Standard Tier Break */}
       {difficulty === 'standard' && (
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="parry-btn" onClick={() => onTakeBreak(5)}>
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
+            type="button"
+            className="parry-btn"
+            onClick={() => onTakeBreak(5)}
+          >
             {t('takeBreak5m')}
-          </button>
-          <button type="button" className="parry-btn" onClick={() => onTakeBreak(15)}>
+          </motion.button>
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
+            type="button"
+            className="parry-btn"
+            onClick={() => onTakeBreak(15)}
+          >
             {t('takeBreak15m')}
-          </button>
+          </motion.button>
         </div>
       )}
 
       {/* Timeout Tier 2.5s Tactile Hold */}
       {difficulty === 'timeout' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          <button
+          <motion.button
+            whileTap={{ scale: 0.985 }}
             ref={breakPillRef}
             type="button"
             className="parry-btn parry-btn-tonal parry-hold-pill"
@@ -315,7 +360,7 @@ export function ShieldOverlayCard({
           >
             <span className="parry-hold-fill" aria-hidden="true" />
             <span>{holdingBreak ? t('holdProgressingLabel') : t('holdToPauseLabel')}</span>
-          </button>
+          </motion.button>
           <span className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
             {t('cooldownEscalationLabel')}: {formatLocaleNumber(locale, nextCooldownMin, 0)}
             {dx('minUnit')}
@@ -326,7 +371,8 @@ export function ShieldOverlayCard({
       {/* Deep Focus Legal 10s Continuous Emergency Override Valve */}
       {difficulty === 'deep_focus' && (
         <div style={{ width: '100%', borderTop: '1px solid var(--hairline)', paddingTop: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          <button
+          <motion.button
+            whileTap={{ scale: 0.985 }}
             ref={emergPillRef}
             type="button"
             className="parry-btn parry-hold-pill"
@@ -339,7 +385,7 @@ export function ShieldOverlayCard({
           >
             <span className="parry-hold-fill" aria-hidden="true" />
             <span>{holdingEmergency ? v3('emergencyValveHolding') : v3('emergencyValveLabel')}</span>
-          </button>
+          </motion.button>
         </div>
       )}
     </motion.div>

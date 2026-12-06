@@ -2,6 +2,7 @@ mod apps;
 mod icons;
 mod screentime;
 mod shield;
+mod updater_fallback;
 
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
@@ -656,6 +657,20 @@ fn get_engine_diagnostics(
     }
 }
 
+#[tauri::command]
+fn prepare_for_update_restart(
+    runtime: State<'_, ParryRuntimeState>,
+    shield_state: State<'_, shield::ShieldState>,
+    screen_time: State<'_, screentime::ScreenTimeState>,
+) {
+    runtime.deep_focus_locked.store(false, Ordering::SeqCst);
+    if let Ok(mut guard) = shield_state.config.lock() {
+        guard.active = false;
+        guard.paused = true;
+    }
+    screen_time.flush();
+}
+
 pub fn run() {
     let runtime_state = ParryRuntimeState {
         deep_focus_locked: AtomicBool::new(false),
@@ -808,6 +823,8 @@ pub fn run() {
             shield::test_shield_interception,
             get_engine_diagnostics,
             trigger_emergency_override,
+            prepare_for_update_restart,
+            updater_fallback::download_and_install_update,
             screentime::get_screen_time_summary,
             set_deep_focus_lock,
             start_monotonic_session,
@@ -822,8 +839,14 @@ pub fn run() {
             attach_workspace,
             native_health_check
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PARRY desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building PARRY desktop")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                let st = app_handle.state::<screentime::ScreenTimeState>();
+                st.flush();
+            }
+        });
 }
 
 #[cfg(test)]

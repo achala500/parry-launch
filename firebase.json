@@ -11,6 +11,26 @@
     ],
     "redirects": [
       {
+        "source": "/downloads/PARRY-Setup-latest.msi",
+        "destination": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64_en-US.msi",
+        "type": 302
+      },
+      {
+        "source": "/downloads/PARRY-Setup-latest.exe",
+        "destination": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64-setup.exe",
+        "type": 302
+      },
+      {
+        "source": "/downloads/PARRY_0.4.0_x64_en-US.msi",
+        "destination": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64_en-US.msi",
+        "type": 302
+      },
+      {
+        "source": "/downloads/PARRY_0.4.0_x64-setup.exe",
+        "destination": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64-setup.exe",
+        "type": 302
+      },
+      {
         "source": "/downloads/PARRY_0.3.0_x64_en-US.msi",
         "destination": "https://github.com/achala500/parry-launch/releases/download/v0.3.0/PARRY_0.3.0_x64_en-US.msi",
         "type": 302

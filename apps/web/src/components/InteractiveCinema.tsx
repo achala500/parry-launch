@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   GripHorizontal,
@@ -11,7 +11,14 @@ import {
   Sliders,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { OpticalPrismCanvas, SPRING_FAST, type SessionDifficulty, type TranslateFn } from '@parry/shared';
+import {
+  OpticalPrismCanvas,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
+  type SessionDifficulty,
+  type TranslateFn,
+} from '@parry/shared';
 
 interface InteractiveCinemaProps {
   t: TranslateFn;
@@ -200,239 +207,297 @@ export function InteractiveCinema({ t }: InteractiveCinemaProps) {
             gap: 24,
           }}
         >
-          {activeTab === 'sanctuary' && (
-            <div className="parry-grid-12" style={{ alignItems: 'center', gap: 28 }}>
-              <div
-                className="col-span-7"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '12px 0',
-                  gap: 18,
-                }}
+          <AnimatePresence mode="wait">
+            {activeTab === 'sanctuary' && (
+              <motion.div
+                key="cinema-sanctuary"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING_DEFAULT}
+                className="parry-grid-12"
+                style={{ alignItems: 'center', gap: 28 }}
               >
-                <div style={{ position: 'relative', width: 248, height: 248, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <OpticalPrismCanvas
-                      size={232}
-                      active={running}
-                      paused={!running}
-                      difficulty={difficulty}
-                      progress={progress}
-                      interactive
-                    />
-                  </div>
-                  <div style={{ position: 'relative', zIndex: 2, textAlign: 'center', pointerEvents: 'none' }}>
-                    <div className="tabular display-tight" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1 }}>
-                      {formatMmSs(secondsLeft)}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6 }}>
-                      {running ? t('activeFocusLabel') : t('pauseSession')}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button
-                    type="button"
-                    className="parry-btn parry-btn-primary"
-                    onClick={() => setRunning((r) => !r)}
-                    data-cursor={running ? 'Pause' : 'Resume'}
-                  >
-                    {running ? <Pause size={15} /> : <Play size={15} />}
-                    <span>{running ? t('pauseSession') : t('resumeSession')}</span>
-                  </button>
-                  <span className="parry-badge tabular" style={{ height: 40, padding: '0 14px' }}>
-                    {blockedIds.length} · {t('targetProcesses')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="col-span-5" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-2)' }}>
-                  {t('difficultyLabel')}
-                </div>
-                {(
-                  [
-                    { id: 'standard', label: t('difficultyStandard'), desc: t('difficultyStandardDesc') },
-                    { id: 'timeout', label: t('difficultyTimeout'), desc: t('difficultyTimeoutDesc') },
-                    { id: 'deep_focus', label: t('difficultyDeepFocus'), desc: t('difficultyDeepFocusDesc') },
-                  ] as const
-                ).map((tier) => {
-                  const selected = difficulty === tier.id;
-                  return (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      onClick={() => setDifficulty(tier.id)}
-                      className="parry-surface-low"
-                      style={{
-                        padding: 14,
-                        borderRadius: 16,
-                        textAlign: 'left',
-                        cursor: 'pointer',
-                        borderColor: selected ? 'var(--accent)' : 'var(--hairline)',
-                        backgroundColor: selected ? 'var(--accent-tonal)' : 'var(--s-low)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
-                        <span>{tier.label}</span>
-                        {tier.id === 'deep_focus' && <Lock size={13} style={{ color: 'var(--ink-2)' }} />}
-                      </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.45 }}>
-                        {tier.desc}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'picker' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>
-                  {t('policiesTitle')} · Windows 11 App Discovery
-                </div>
-                <span className="parry-badge parry-badge-active">
-                  System Settings & Calculator protected
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
-                {DEMO_APPS.map((app) => {
-                  const checked = blockedIds.includes(app.id);
-                  return (
-                    <div
-                      key={app.id}
-                      className="parry-surface-low"
-                      style={{
-                        padding: '12px 14px',
-                        borderRadius: 14,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        borderColor: checked ? 'var(--accent-border)' : 'var(--hairline)',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontWeight: 600, fontSize: 13.5 }}>{app.name}</span>
-                          {app.running && (
-                            <span
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: 9999,
-                                backgroundColor: 'var(--status-active)',
-                              }}
-                              title="Open now"
-                            />
-                          )}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                          {app.cat} · <span className="tabular">{app.exe}</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={checked}
-                        aria-label={`Shield ${app.name}`}
-                        data-checked={checked}
-                        className="parry-switch"
-                        onClick={() => toggleApp(app.id)}
-                      >
-                        <span className="parry-switch-thumb" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'insights' && (
-            <div className="parry-grid-12" style={{ alignItems: 'center', gap: 24 }}>
-              <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="parry-surface-low" style={{ padding: 18, borderRadius: 16 }}>
-                  <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{t('focusIndex')}</div>
-                  <div className="tabular display-tight" style={{ fontSize: 40, fontWeight: 700, marginTop: 4 }}>
-                    86
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--status-active)', marginTop: 4 }}>
-                    4h 52m focused · Windows idle-aware
-                  </div>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55 }}>
-                  Idle time resets automatically after 2 minutes of inactivity so Screen Time stays honest.
-                </div>
-              </div>
-              <div className="col-span-8" style={{ height: 220 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={DEMO_HOURLY} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--hairline)" vertical={false} />
-                    <XAxis dataKey="hour" tick={{ fill: 'var(--ink-2)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: 'var(--ink-2)', fontSize: 11 }} axisLine={false} tickLine={false} unit="m" />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--s)',
-                        border: '1px solid var(--hairline-strong)',
-                        borderRadius: 12,
-                        color: 'var(--ink)',
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="focused" name="Focused" stackId="a" fill="var(--cat-focused)" />
-                    <Bar dataKey="productive" name="Productive" stackId="a" fill="var(--cat-productive)" />
-                    <Bar dataKey="distracting" name="Distracting" stackId="a" fill="var(--cat-distracting)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'intervention' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 16, padding: '8px 0' }}>
-              <span className="parry-badge parry-badge-warn">Discord · paused via SW_MINIMIZE</span>
-              <h3 className="display-tight" style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
-                {holdDone ? t('checkinCompleteTitle') : t('interventionTitle')}
-              </h3>
-              <p style={{ margin: 0, maxWidth: 500, fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.55 }}>
-                {holdDone ? t('checkinCompleteSub') : t('checkinSub')}
-              </p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-                <button
-                  ref={holdPillRef}
-                  type="button"
-                  className="parry-btn parry-btn-tonal parry-hold-pill"
-                  data-holding={holding}
-                  onPointerDown={startHold}
-                  onPointerUp={cancelHold}
-                  onPointerLeave={cancelHold}
-                  onPointerCancel={cancelHold}
-                  onClick={holdDone ? () => setHoldDone(false) : undefined}
-                  style={{ minWidth: 236, height: 42 }}
+                <div
+                  className="col-span-7"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '12px 0',
+                    gap: 18,
+                  }}
                 >
-                  <span className="parry-hold-fill" aria-hidden="true" />
-                  <span>
-                    {holdDone
-                      ? t('checkinReset')
-                      : holding
-                        ? t('checkinHoldActive')
-                        : t('checkinHoldIdle')}
+                  <div style={{ position: 'relative', width: 248, height: 248, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {running && (
+                      <motion.div
+                        aria-hidden="true"
+                        animate={{ scale: [0.95, 1.07, 0.95], opacity: [0.3, 0.08, 0.3] }}
+                        transition={{ repeat: Infinity, duration: 3.6, ease: 'easeInOut' }}
+                        style={{
+                          position: 'absolute',
+                          inset: -6,
+                          borderRadius: 9999,
+                          border: '1px solid var(--accent-border)',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    )}
+                    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <OpticalPrismCanvas
+                        size={232}
+                        active={running}
+                        paused={!running}
+                        difficulty={difficulty}
+                        progress={progress}
+                        interactive
+                      />
+                    </div>
+                    <div style={{ position: 'relative', zIndex: 2, textAlign: 'center', pointerEvents: 'none' }}>
+                      <div className="tabular display-tight" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1 }}>
+                        {formatMmSs(secondsLeft)}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6 }}>
+                        {running ? t('activeFocusLabel') : t('pauseSession')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <motion.button
+                      whileHover={{ y: -1, scale: 1.02 }}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn parry-btn-primary"
+                      onClick={() => setRunning((r) => !r)}
+                      data-cursor={running ? 'Pause' : 'Resume'}
+                    >
+                      {running ? <Pause size={15} /> : <Play size={15} />}
+                      <span>{running ? t('pauseSession') : t('resumeSession')}</span>
+                    </motion.button>
+                    <span className="parry-badge tabular" style={{ height: 40, padding: '0 14px' }}>
+                      {blockedIds.length} · {t('targetProcesses')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="col-span-5" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-2)' }}>
+                    {t('difficultyLabel')}
+                  </div>
+                  {(
+                    [
+                      { id: 'standard', label: t('difficultyStandard'), desc: t('difficultyStandardDesc') },
+                      { id: 'timeout', label: t('difficultyTimeout'), desc: t('difficultyTimeoutDesc') },
+                      { id: 'deep_focus', label: t('difficultyDeepFocus'), desc: t('difficultyDeepFocusDesc') },
+                    ] as const
+                  ).map((tier) => {
+                    const selected = difficulty === tier.id;
+                    return (
+                      <motion.button
+                        key={tier.id}
+                        whileHover={{ y: -2, scale: 1.01 }}
+                        whileTap={TAP_PRESS}
+                        transition={SPRING_FAST}
+                        type="button"
+                        onClick={() => setDifficulty(tier.id)}
+                        className="parry-surface-low"
+                        style={{
+                          padding: 14,
+                          borderRadius: 16,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          borderColor: selected ? 'var(--accent)' : 'var(--hairline)',
+                          backgroundColor: selected ? 'var(--accent-tonal)' : 'var(--s-low)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
+                          <span>{tier.label}</span>
+                          {tier.id === 'deep_focus' && <Lock size={13} style={{ color: 'var(--ink-2)' }} />}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.45 }}>
+                          {tier.desc}
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'picker' && (
+              <motion.div
+                key="cinema-picker"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING_DEFAULT}
+                style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>
+                    {t('policiesTitle')} · Windows 11 App Discovery
+                  </div>
+                  <span className="parry-badge parry-badge-active">
+                    System Settings & Calculator protected
                   </span>
-                </button>
-              </div>
-            </div>
-          )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                  {DEMO_APPS.map((app) => {
+                    const checked = blockedIds.includes(app.id);
+                    return (
+                      <motion.div
+                        key={app.id}
+                        whileHover={{ y: -2 }}
+                        transition={SPRING_FAST}
+                        className="parry-surface-low"
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          borderColor: checked ? 'var(--accent-border)' : 'var(--hairline)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontWeight: 600, fontSize: 13.5 }}>{app.name}</span>
+                            {app.running && (
+                              <motion.span
+                                animate={{ scale: [1, 1.38, 1], opacity: [0.8, 1, 0.8] }}
+                                transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 9999,
+                                  backgroundColor: 'var(--status-active)',
+                                }}
+                                title="Open now"
+                              />
+                            )}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
+                            {app.cat} · <span className="tabular">{app.exe}</span>
+                          </div>
+                        </div>
+                        <motion.button
+                          whileTap={{ scale: 0.94 }}
+                          type="button"
+                          role="switch"
+                          aria-checked={checked}
+                          aria-label={`Shield ${app.name}`}
+                          data-checked={checked}
+                          className="parry-switch"
+                          onClick={() => toggleApp(app.id)}
+                        >
+                          <span className="parry-switch-thumb" />
+                        </motion.button>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'insights' && (
+              <motion.div
+                key="cinema-insights"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING_DEFAULT}
+                className="parry-grid-12"
+                style={{ alignItems: 'center', gap: 24 }}
+              >
+                <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div className="parry-surface-low" style={{ padding: 18, borderRadius: 16 }}>
+                    <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{t('focusIndex')}</div>
+                    <div className="tabular display-tight" style={{ fontSize: 40, fontWeight: 700, marginTop: 4 }}>
+                      86
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--status-active)', marginTop: 4 }}>
+                      4h 52m focused · Windows idle-aware
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55 }}>
+                    Idle time resets automatically after 2 minutes of inactivity so Screen Time stays honest.
+                  </div>
+                </div>
+                <div className="col-span-8" style={{ height: 220 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={DEMO_HOURLY} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <CartesianGrid stroke="var(--hairline)" vertical={false} />
+                      <XAxis dataKey="hour" tick={{ fill: 'var(--ink-2)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fill: 'var(--ink-2)', fontSize: 11 }} axisLine={false} tickLine={false} unit="m" />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: 'var(--s)',
+                          border: '1px solid var(--hairline-strong)',
+                          borderRadius: 12,
+                          color: 'var(--ink)',
+                          fontSize: 12,
+                        }}
+                      />
+                      <Bar dataKey="focused" name="Focused" stackId="a" fill="var(--cat-focused)" />
+                      <Bar dataKey="productive" name="Productive" stackId="a" fill="var(--cat-productive)" />
+                      <Bar dataKey="distracting" name="Distracting" stackId="a" fill="var(--cat-distracting)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'intervention' && (
+              <motion.div
+                key="cinema-intervention"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING_DEFAULT}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 16, padding: '8px 0' }}
+              >
+                <span className="parry-badge parry-badge-warn">Discord · paused via SW_MINIMIZE</span>
+                <h3 className="display-tight" style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
+                  {holdDone ? t('checkinCompleteTitle') : t('interventionTitle')}
+                </h3>
+                <p style={{ margin: 0, maxWidth: 500, fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.55 }}>
+                  {holdDone ? t('checkinCompleteSub') : t('checkinSub')}
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <motion.button
+                    whileTap={{ scale: 0.985 }}
+                    ref={holdPillRef}
+                    type="button"
+                    className="parry-btn parry-btn-tonal parry-hold-pill"
+                    data-holding={holding}
+                    onPointerDown={startHold}
+                    onPointerUp={cancelHold}
+                    onPointerLeave={cancelHold}
+                    onPointerCancel={cancelHold}
+                    onClick={holdDone ? () => setHoldDone(false) : undefined}
+                    style={{ minWidth: 236, height: 42 }}
+                  >
+                    <span className="parry-hold-fill" aria-hidden="true" />
+                    <span>
+                      {holdDone
+                        ? t('checkinReset')
+                        : holding
+                          ? t('checkinHoldActive')
+                          : t('checkinHoldIdle')}
+                    </span>
+                  </motion.button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Draggable 320x52px Floating Capsule Preview Bar */}
           <div

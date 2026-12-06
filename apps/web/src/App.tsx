@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   COOKIE_POLICY_VERSION,
   ConsentBanner,
@@ -9,8 +10,12 @@ import {
   IconMoon,
   IconSun,
   LanguageSwitcher,
+  PAGE_VARIANTS,
   ParryAnalyticsEngine,
   ParryMark,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   applyAppearanceToDom,
   createTranslator,
   detectBrowserLocale,
@@ -454,17 +459,30 @@ export function App() {
               ariaLabel={t('languageLabel')}
             />
 
-            <button
+            <motion.button
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
               type="button"
               className="parry-btn"
-              style={{ width: 34, height: 34, padding: 0, flexShrink: 0 }}
+              style={{ width: 34, height: 34, padding: 0, flexShrink: 0, overflow: 'hidden' }}
               aria-label={effectiveTheme === 'dark' ? t('themeLight') : t('themeDark')}
               onClick={() =>
                 handleThemeChange(effectiveTheme === 'dark' ? 'light' : 'dark')
               }
             >
-              {effectiveTheme === 'light' ? <IconMoon size={15} /> : <IconSun size={15} />}
-            </button>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={effectiveTheme}
+                  initial={{ rotate: -45, scale: 0.65, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: 45, scale: 0.65, opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  style={{ display: 'inline-flex' }}
+                >
+                  {effectiveTheme === 'light' ? <IconMoon size={15} /> : <IconSun size={15} />}
+                </motion.span>
+              </AnimatePresence>
+            </motion.button>
 
             {authLoading ? (
               <div
@@ -568,71 +586,153 @@ export function App() {
               }
         }
       >
-        {isHome && (
-          <HomePage
-            t={t}
-            effectiveTheme={effectiveTheme}
-            downloadsEnabled={runtimeCfg.downloadsEnabled}
-            onNavigate={navigate}
-            onDownloadTrack={(file) => analyticsRef.current?.trackFunnel('download', file)}
-          />
-        )}
-        {path === '/pricing' && (
-          <PricingPage
-            locale={locale}
-            t={t}
-            regionalPricingEnabled={runtimeCfg.regionalPricingEnabled}
-            onSelectPlan={(tier) => {
-              analyticsRef.current?.trackFeature('pricing_select', tier === 'free' ? 0 : 1);
-              navigate('/app');
-            }}
-          />
-        )}
-        {path === '/changelog' && <ChangelogPage t={t} locale={locale} />}
-        {path === '/auth/desktop' && <DesktopAuthPage t={t} locale={locale} />}
-        {path === '/app' && (
-          <PortalPage
-            user={user}
-            plan={plan}
-            theme={theme}
-            accent={accent}
-            locale={locale}
-            analyticsConsent={consentState === true}
-            allowSignups={runtimeCfg.allowSignups}
-            telemetrySummary={analyticsRef.current?.getSummary() ?? null}
-            t={t}
-            onChangeTheme={handleThemeChange}
-            onChangeAccent={handleAccentChange}
-            onChangeLocale={handleLocaleChange}
-            onToggleAnalytics={(allowed) => {
-              const saved = saveCookiePreferences({
-                preferences: cookiePrefs.preferences,
-                analytics: allowed,
-              });
-              setCookiePrefs(saved);
-              setHasDecision(true);
-              setConsentState(saved.analytics);
-            }}
-            onNavigate={navigate}
-          />
-        )}
-        {path === '/support' && (
-          <SupportPage
-            user={user}
-            t={t}
-            locale={locale}
-            onOpenAuth={() => setAuthModalOpen(true)}
-          />
-        )}
-        {legalMatch && (
-          <LegalPage
-            slug={(legalMatch[1] === 'security' ? 'safety' : legalMatch[1]) as LegalSlug}
-            onNavigate={navigate}
-            t={t}
-            locale={locale}
-          />
-        )}
-        {path === '/admin' && <AdminPage user={user} isFounder={founder} t={t} />}
+        <MotionConfig reducedMotion="user">
+          <AnimatePresence mode="wait">
+            {isHome && (
+              <motion.div
+                key="home"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <HomePage
+                  t={t}
+                  effectiveTheme={effectiveTheme}
+                  downloadsEnabled={runtimeCfg.downloadsEnabled}
+                  onNavigate={navigate}
+                  onDownloadTrack={(file) => analyticsRef.current?.trackFunnel('download', file)}
+                />
+              </motion.div>
+            )}
+            {path === '/pricing' && (
+              <motion.div
+                key="pricing"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <PricingPage
+                  locale={locale}
+                  t={t}
+                  regionalPricingEnabled={runtimeCfg.regionalPricingEnabled}
+                  onSelectPlan={(tier) => {
+                    analyticsRef.current?.trackFeature('pricing_select', tier === 'free' ? 0 : 1);
+                    navigate('/app');
+                  }}
+                />
+              </motion.div>
+            )}
+            {path === '/changelog' && (
+              <motion.div
+                key="changelog"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <ChangelogPage t={t} locale={locale} />
+              </motion.div>
+            )}
+            {path === '/auth/desktop' && (
+              <motion.div
+                key="desktop-auth"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <DesktopAuthPage t={t} locale={locale} />
+              </motion.div>
+            )}
+            {path === '/app' && (
+              <motion.div
+                key="portal"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <PortalPage
+                  user={user}
+                  plan={plan}
+                  theme={theme}
+                  accent={accent}
+                  locale={locale}
+                  analyticsConsent={consentState === true}
+                  allowSignups={runtimeCfg.allowSignups}
+                  telemetrySummary={analyticsRef.current?.getSummary() ?? null}
+                  t={t}
+                  onChangeTheme={handleThemeChange}
+                  onChangeAccent={handleAccentChange}
+                  onChangeLocale={handleLocaleChange}
+                  onToggleAnalytics={(allowed) => {
+                    const saved = saveCookiePreferences({
+                      preferences: cookiePrefs.preferences,
+                      analytics: allowed,
+                    });
+                    setCookiePrefs(saved);
+                    setHasDecision(true);
+                    setConsentState(saved.analytics);
+                  }}
+                  onNavigate={navigate}
+                />
+              </motion.div>
+            )}
+            {path === '/support' && (
+              <motion.div
+                key="support"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <SupportPage
+                  user={user}
+                  t={t}
+                  locale={locale}
+                  onOpenAuth={() => setAuthModalOpen(true)}
+                />
+              </motion.div>
+            )}
+            {legalMatch && (
+              <motion.div
+                key={`legal-${legalMatch[1]}`}
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <LegalPage
+                  slug={(legalMatch[1] === 'security' ? 'safety' : legalMatch[1]) as LegalSlug}
+                  onNavigate={navigate}
+                  t={t}
+                  locale={locale}
+                />
+              </motion.div>
+            )}
+            {path === '/admin' && (
+              <motion.div
+                key="admin"
+                variants={PAGE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={SPRING_DEFAULT}
+              >
+                <AdminPage user={user} isFounder={founder} t={t} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </MotionConfig>
       </main>
 
       <footer

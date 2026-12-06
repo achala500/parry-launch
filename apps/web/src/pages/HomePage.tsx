@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import {
+  HOVER_LIFT,
   IconArrowRight,
   IconCheck,
   IconDownload,
   IconShield,
   OpticalPrismCanvas,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   useMagneticPull,
   type TranslateFn,
 } from '@parry/shared';
@@ -33,6 +40,7 @@ export function HomePage({
 }: HomePageProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [downloadedId, setDownloadedId] = useState<string | null>(null);
   const primaryMag = useMagneticPull<HTMLAnchorElement>(5);
   const secondaryMag = useMagneticPull<HTMLButtonElement>(4);
 
@@ -135,28 +143,28 @@ export function HomePage({
       id: 'msi',
       title: t('downloadWindowsMsi'),
       platform: 'Windows 10 / 11 (x64) · Custom EULA, WebView2 Embedded',
-      file: 'PARRY_0.3.0_x64_en-US.msi',
+      file: 'PARRY_0.4.0_x64_en-US.msi',
       primary: true,
     },
     {
       id: 'exe',
       title: t('downloadWindowsExe'),
-      platform: 'Windows 10 / 11 (x64) · Offline NSIS Setup',
-      file: 'PARRY_0.3.0_x64-setup.exe',
+      platform: 'Windows 10 / 11 (x64) · Offline NSIS Setup & Auto-Updater',
+      file: 'PARRY_0.4.0_x64-setup.exe',
       primary: false,
     },
     {
       id: 'ext',
       title: t('extensionDownload'),
       platform: 'Microsoft Edge / Google Chrome MV3',
-      file: 'PARRY-Chrome-Edge-Extension-v0.3.0.zip',
+      file: 'PARRY-Chrome-Edge-Extension-v0.4.0.zip',
       primary: false,
     },
     {
       id: 'src',
       title: t('sourceDownload'),
       platform: 'Full Source Archive + Checksums',
-      file: 'parry-client-source-v0.3.0.zip',
+      file: 'parry-client-source-v0.4.0.zip',
       primary: false,
     },
   ];
@@ -218,7 +226,10 @@ export function HomePage({
                 <IconShield size={13} />
                 <span>{t('heroEyebrow')}</span>
               </span>
-              <button
+              <motion.button
+                whileHover={{ y: -1, scale: 1.03 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 onClick={() => onNavigate('/changelog')}
                 className="parry-badge"
@@ -226,9 +237,9 @@ export function HomePage({
                 data-cursor="Notes"
                 data-track-id="hero-changelog-link"
               >
-                <span className="tabular">v0.3.0</span>
+                <span className="tabular">v0.4.0</span>
                 <IconArrowRight size={12} />
-              </button>
+              </motion.button>
             </div>
 
             <h1
@@ -259,24 +270,30 @@ export function HomePage({
             </p>
 
             <div className="hero-aperture" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, paddingTop: 4 }}>
-              <a
+              <motion.a
                 ref={primaryMag.ref}
+                whileHover={{ y: -2, scale: 1.015 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 style={{ ...primaryMag.style, textDecoration: 'none' }}
                 onPointerMove={primaryMag.onPointerMove}
                 onPointerLeave={primaryMag.onPointerLeave}
-                href="/downloads/PARRY_0.3.0_x64_en-US.msi"
+                href="/downloads/PARRY_0.4.0_x64_en-US.msi"
                 download
                 data-cursor="MSI · 64-bit"
                 data-track-id="hero-download-msi"
                 className="parry-btn parry-btn-primary parry-btn-lg"
-                onClick={() => onDownloadTrack('PARRY_0.3.0_x64_en-US.msi')}
+                onClick={() => onDownloadTrack('PARRY_0.4.0_x64_en-US.msi')}
               >
                 <IconDownload size={16} />
                 <span>{t('heroPrimaryCta')}</span>
-              </a>
+              </motion.a>
 
-              <button
+              <motion.button
                 ref={secondaryMag.ref}
+                whileHover={{ y: -1, scale: 1.015 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 style={secondaryMag.style}
                 onPointerMove={secondaryMag.onPointerMove}
                 onPointerLeave={secondaryMag.onPointerLeave}
@@ -287,9 +304,12 @@ export function HomePage({
                 onClick={scrollToCinema}
               >
                 <span>{t('heroSecondaryCta')}</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
+                whileHover={{ x: 2 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 className="parry-btn parry-btn-ghost parry-btn-lg"
                 data-track-id="hero-view-pricing"
@@ -297,7 +317,7 @@ export function HomePage({
               >
                 <span>{t('navPricing')}</span>
                 <IconArrowRight size={15} />
-              </button>
+              </motion.button>
             </div>
 
             <div
@@ -424,7 +444,7 @@ export function HomePage({
       {/* 3. Interactive Product Cinema */}
       <InteractiveCinema t={t} />
 
-      {/* 4. Asymmetric Verified v0.3.0 Downloads & Legal Safety Specification */}
+      {/* 4. Asymmetric Verified v0.4.0 Downloads & Legal Safety Specification */}
       <section
         id="downloads"
         style={{
@@ -442,7 +462,10 @@ export function HomePage({
               {t('downloadSectionSub')}
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a
+              <motion.a
+                whileHover={{ y: -1, scale: 1.015 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 href="/downloads/SHA256SUMS.txt"
                 target="_blank"
                 rel="noreferrer"
@@ -452,15 +475,18 @@ export function HomePage({
               >
                 <IconCheck size={14} />
                 <span>{t('checksumLabel')}</span>
-              </a>
-              <button
+              </motion.a>
+              <motion.button
+                whileHover={{ y: -1, scale: 1.015 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 className="parry-btn"
                 onClick={() => onNavigate('/legal/safety')}
               >
                 <IconShield size={14} />
                 <span>{t('footerSecurity')}</span>
-              </button>
+              </motion.button>
             </div>
             <div
               className="parry-surface-low"
@@ -470,54 +496,110 @@ export function HomePage({
             </div>
           </div>
 
-          <div className="col-span-7" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <motion.div
+            className="col-span-7"
+            variants={STAGGER_CONTAINER}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true, amount: 0.15 }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          >
             {!downloadsEnabled ? (
               <div className="parry-surface" style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                 <span style={{ fontSize: 14, color: 'var(--ink-2)' }}>{t('changelogSubtitle')}</span>
-                <button type="button" className="parry-btn parry-btn-primary" onClick={() => onNavigate('/changelog')}>
+                <motion.button
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  className="parry-btn parry-btn-primary"
+                  onClick={() => onNavigate('/changelog')}
+                >
                   {t('navChangelog')}
-                </button>
+                </motion.button>
               </div>
             ) : (
-              downloadRows.map((row) => (
-                <div
-                  key={row.id}
-                  className="parry-surface"
-                  style={{
-                    padding: '16px 20px',
-                    borderRadius: 18,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                    borderColor: row.primary ? 'var(--accent-border)' : undefined,
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: '1 1 220px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontWeight: 700, fontSize: 15 }}>{row.title}</span>
-                      <span className="parry-badge tabular">v0.3.0</span>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 4 }}>{row.platform}</div>
-                  </div>
-                  <a
-                    href={`/downloads/${row.file}`}
-                    download
-                    className={`parry-btn ${row.primary ? 'parry-btn-primary' : ''}`}
-                    style={{ textDecoration: 'none' }}
-                    data-track-id={`download-${row.file}`}
-                    onClick={() => onDownloadTrack(row.file)}
+              downloadRows.map((row) => {
+                const isJustClicked = downloadedId === row.id;
+                return (
+                  <motion.div
+                    key={row.id}
+                    variants={STAGGER_ITEM}
+                    whileHover={HOVER_LIFT}
+                    transition={SPRING_DEFAULT}
+                    className="parry-surface"
+                    style={{
+                      padding: '16px 20px',
+                      borderRadius: 18,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 14,
+                      borderColor: isJustClicked
+                        ? 'var(--status-active)'
+                        : row.primary
+                          ? 'var(--accent-border)'
+                          : undefined,
+                    }}
                   >
-                    <IconDownload size={14} />
-                    <span className="tabular" style={{ fontSize: 12.5 }}>
-                      {row.file}
-                    </span>
-                  </a>
-                </div>
-              ))
+                    <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontWeight: 700, fontSize: 15 }}>{row.title}</span>
+                        <span className="parry-badge parry-badge-accent tabular">v0.4.0</span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 4 }}>{row.platform}</div>
+                    </div>
+                    <motion.a
+                      whileHover={{ y: -1, scale: 1.02 }}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      href={`/downloads/${row.file}`}
+                      download
+                      className={`parry-btn ${row.primary ? 'parry-btn-primary' : ''}`}
+                      style={{ textDecoration: 'none' }}
+                      data-track-id={`download-${row.file}`}
+                      onClick={() => {
+                        setDownloadedId(row.id);
+                        onDownloadTrack(row.file);
+                        window.setTimeout(() => {
+                          setDownloadedId((cur) => (cur === row.id ? null : cur));
+                        }, 3600);
+                      }}
+                    >
+                      <AnimatePresence mode="wait" initial={false}>
+                        {isJustClicked ? (
+                          <motion.span
+                            key="done"
+                            initial={{ scale: 0.7, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.7, opacity: 0 }}
+                            transition={SPRING_FAST}
+                            style={{ display: 'inline-flex', color: row.primary ? '#fff' : 'var(--status-active)' }}
+                          >
+                            <IconCheck size={14} />
+                          </motion.span>
+                        ) : (
+                          <motion.span
+                            key="dl"
+                            initial={{ scale: 0.85, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.85, opacity: 0 }}
+                            transition={SPRING_FAST}
+                            style={{ display: 'inline-flex' }}
+                          >
+                            <IconDownload size={14} />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                      <span className="tabular" style={{ fontSize: 12.5 }}>
+                        {isJustClicked ? 'Downloading v0.4.0...' : row.file}
+                      </span>
+                    </motion.a>
+                  </motion.div>
+                );
+              })
             )}
-          </div>
+          </motion.div>
         </div>
       </section>
     </div>

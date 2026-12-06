@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
+  HOVER_LIFT,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   IconCheck,
   IconGlobe,
   formatLocaleCurrency,
@@ -329,7 +336,12 @@ export function PricingPage({
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }} className="parry-enter">
+    <motion.div
+      style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       <div
         style={{
           display: 'flex',
@@ -348,19 +360,32 @@ export function PricingPage({
           </p>
         </div>
 
-        <span className={`parry-badge ${geo.regionalApplied ? 'parry-badge-active' : ''}`}>
+        <motion.span
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={SPRING_FAST}
+          className={`parry-badge ${geo.regionalApplied ? 'parry-badge-active' : ''}`}
+        >
           <IconGlobe size={13} />
           <span>
             {t(geo.noticeKey)} · {geo.currency}
           </span>
-        </span>
+        </motion.span>
       </div>
 
-      {/* Paired 2x2 Layout */}
-      <div className="parry-grid-12">
+      {/* Paired 2x2 Animated Plan Grid */}
+      <motion.div
+        className="parry-grid-12"
+        variants={STAGGER_CONTAINER}
+        initial="initial"
+        animate="animate"
+      >
         {plans.map((p, idx) => (
-          <div
+          <motion.div
             key={p.id}
+            variants={STAGGER_ITEM}
+            whileHover={HOVER_LIFT}
+            transition={SPRING_DEFAULT}
             className={`${idx % 2 === 0 ? 'col-span-5' : 'col-span-7'} ${
               p.highlight ? 'parry-surface' : 'parry-surface-low'
             }`}
@@ -374,7 +399,15 @@ export function PricingPage({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <span style={{ fontWeight: 600, fontSize: 16 }}>{p.title}</span>
-              {p.badge && <span className="parry-badge parry-badge-accent">{p.badge}</span>}
+              {p.badge && (
+                <motion.span
+                  animate={{ scale: [1, 1.05, 1] }}
+                  transition={{ repeat: Infinity, duration: 2.8, ease: 'easeInOut' }}
+                  className="parry-badge parry-badge-accent"
+                >
+                  {p.badge}
+                </motion.span>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
@@ -404,7 +437,10 @@ export function PricingPage({
               ))}
             </div>
 
-            <button
+            <motion.button
+              whileHover={{ y: -1, scale: 1.012 }}
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
               type="button"
               className={`parry-btn parry-btn-lg ${p.highlight ? 'parry-btn-primary' : ''}`}
               style={{
@@ -414,10 +450,10 @@ export function PricingPage({
               onClick={() => onSelectPlan(p.id)}
             >
               {t('selectPlan')}
-            </button>
-          </div>
+            </motion.button>
+          </motion.div>
         ))}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

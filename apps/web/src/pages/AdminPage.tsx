@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Area,
   AreaChart,
@@ -10,6 +11,13 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  HOVER_LIFT,
+  PAGE_VARIANTS,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   DEFAULT_RUNTIME_CONFIG,
   IconActivity,
   IconAlert,
@@ -377,7 +385,7 @@ function SupportTicketCard({
         <span>·</span>
         <span>{formatCategoryName(ticket.category)}</span>
         <span>·</span>
-        <span>v{ticket.appVersion || '0.2.0'}</span>
+        <span>v{ticket.appVersion || '0.4.0'}</span>
         <span>·</span>
         <span>{formatTimestamp(ticket.createdAt)}</span>
       </div>
@@ -782,14 +790,14 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
   // Releases & VIP drafts + Live Desktop OTA Notice drafts
   const [newVipCode, setNewVipCode] = useState('');
   const [newVipNote, setNewVipNote] = useState('');
-  const [clVersion, setClVersion] = useState('0.3.0');
+  const [clVersion, setClVersion] = useState('0.4.0');
   const [clTitle, setClTitle] = useState('');
   const [clDate, setClDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [clChannel, setClChannel] = useState<'stable' | 'beta'>('stable');
   const [clPlatforms, setClPlatforms] = useState('Windows 11, Windows 10, Web Account');
   const [clSummary, setClSummary] = useState('');
   const [clHighlights, setClHighlights] = useState('');
-  const [otaVersionInput, setOtaVersionInput] = useState('0.3.0');
+  const [otaVersionInput, setOtaVersionInput] = useState('0.4.0');
   const [otaUrgencyInput, setOtaUrgencyInput] = useState<UpdateUrgency>('recommended');
   const [otaNotesInput, setOtaNotesInput] = useState(
     DEFAULT_RUNTIME_CONFIG.releaseNotes || '',
@@ -835,7 +843,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
       if (ghRes.ok) {
         const rel = (await ghRes.json()) as { tag_name?: string; body?: string; published_at?: string };
         setOtaManifest({
-          version: (rel.tag_name || '0.3.0').replace(/^v/, ''),
+          version: (rel.tag_name || '0.4.0').replace(/^v/, ''),
           notes: rel.body || 'GitHub Release',
           pub_date: rel.published_at || new Date().toISOString(),
           platforms: {},
@@ -923,7 +931,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
         ? { ...DEFAULT_RUNTIME_CONFIG, ...(sysSnap.data() as Partial<SystemRuntimeConfig>) }
         : DEFAULT_RUNTIME_CONFIG;
       setRuntimeCfg(mergedCfg);
-      setOtaVersionInput(mergedCfg.latestVersion || '0.3.0');
+      setOtaVersionInput(mergedCfg.latestVersion || '0.4.0');
       setOtaUrgencyInput(mergedCfg.updateUrgency || 'recommended');
       setOtaNotesInput(mergedCfg.releaseNotes || DEFAULT_RUNTIME_CONFIG.releaseNotes || '');
 
@@ -1221,7 +1229,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
 
   const handlePushLiveOtaNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanVer = otaVersionInput.trim() || '0.3.0';
+    const cleanVer = otaVersionInput.trim() || '0.4.0';
     const nextCfg: SystemRuntimeConfig = {
       ...runtimeCfg,
       latestVersion: cleanVer,
@@ -1359,28 +1367,54 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
           {railItems.map((item) => {
             const active = section === item.id;
             return (
-              <button
+              <motion.button
                 key={item.id}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
-                className={`parry-btn parry-admin-nav-btn ${active ? 'parry-btn-tonal' : 'parry-btn-ghost'}`}
+                className="parry-btn parry-admin-nav-btn"
+                style={{
+                  position: 'relative',
+                  color: active ? 'var(--accent-text)' : 'var(--ink-2)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'transparent',
+                }}
                 onClick={() => setSection(item.id)}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                {active && (
+                  <motion.span
+                    layoutId="admin-rail-active"
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      backgroundColor: 'var(--accent-tonal)',
+                      border: '1px solid var(--accent-border)',
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                   {item.icon}
                   <span>{item.label}</span>
                 </span>
                 {item.badge && (
-                  <span className="parry-badge parry-badge-warn tabular" style={{ height: 19, padding: '0 7px', fontSize: 10.5 }}>
+                  <span
+                    className="parry-badge parry-badge-warn tabular"
+                    style={{ position: 'relative', zIndex: 1, height: 19, padding: '0 7px', fontSize: 10.5 }}
+                  >
                     {item.badge}
                   </span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </nav>
 
         <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 10 }}>
-          <button
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn"
             style={{ width: '100%', height: 34, fontSize: 12 }}
@@ -1390,9 +1424,19 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
               void loadOtaStatus();
             }}
           >
-            <IconRefresh size={13} />
+            <motion.span
+              animate={loading ? { rotate: 360 } : { rotate: 0 }}
+              transition={
+                loading
+                  ? { repeat: Infinity, duration: 0.9, ease: 'linear' }
+                  : SPRING_FAST
+              }
+              style={{ display: 'inline-flex' }}
+            >
+              <IconRefresh size={13} />
+            </motion.span>
             <span>{loading ? 'Refreshing...' : 'Refresh data'}</span>
-          </button>
+          </motion.button>
         </div>
       </aside>
 
@@ -1455,43 +1499,57 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
         )}
 
         {/* Calm Feedback Banner for Mutations / Errors */}
-        {studioNotice && (
-          <div
-            role="status"
-            className="parry-surface-low"
-            style={{
-              padding: '10px 14px',
-              borderRadius: 12,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              fontSize: 13,
-              color:
-                studioNotice.tone === 'danger'
-                  ? 'var(--status-danger)'
-                  : studioNotice.tone === 'warn'
-                    ? 'var(--status-warn)'
-                    : studioNotice.tone === 'success'
-                      ? 'var(--status-active)'
-                      : 'var(--ink)',
-            }}
-          >
-            <span>{studioNotice.text}</span>
-            <button
-              type="button"
-              className="parry-btn parry-btn-ghost"
-              style={{ height: 26, padding: '0 8px', fontSize: 11.5 }}
-              onClick={() => setStudioNotice(null)}
+        <AnimatePresence>
+          {studioNotice && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.985 }}
+              transition={SPRING_FAST}
+              role="status"
+              className="parry-surface-low"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                fontSize: 13,
+                color:
+                  studioNotice.tone === 'danger'
+                    ? 'var(--status-danger)'
+                    : studioNotice.tone === 'warn'
+                      ? 'var(--status-warn)'
+                      : studioNotice.tone === 'success'
+                        ? 'var(--status-active)'
+                        : 'var(--ink)',
+              }}
             >
-              {tr('closeLabel')}
-            </button>
-          </div>
-        )}
+              <span>{studioNotice.text}</span>
+              <button
+                type="button"
+                className="parry-btn parry-btn-ghost"
+                style={{ height: 26, padding: '0 8px', fontSize: 11.5 }}
+                onClick={() => setStudioNotice(null)}
+              >
+                {tr('closeLabel')}
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* 1. OVERVIEW */}
-        {section === 'overview' && (
-          <>
+        <AnimatePresence mode="wait">
+          {/* 1. OVERVIEW */}
+          {section === 'overview' && (
+          <motion.div
+            key="overview"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+          >
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
               <div>
                 <h1 className="display-tight" style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>
@@ -1511,7 +1569,12 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
               )}
             </div>
 
-            <div className="parry-admin-kpi-grid">
+            <motion.div
+              className="parry-admin-kpi-grid"
+              variants={STAGGER_CONTAINER}
+              initial="initial"
+              animate="animate"
+            >
               {[
                 {
                   label: tr('adminPeople'),
@@ -1544,7 +1607,13 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                   pts: [0, 1, 0, analytics.hotspots.length],
                 },
               ].map((kpi) => (
-                <div key={kpi.label} className="parry-surface parry-admin-kpi-card">
+                <motion.div
+                  key={kpi.label}
+                  variants={STAGGER_ITEM}
+                  whileHover={HOVER_LIFT}
+                  transition={SPRING_FAST}
+                  className="parry-surface parry-admin-kpi-card"
+                >
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{kpi.label}</div>
                     <div className="tabular display-tight" style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
@@ -1552,9 +1621,9 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                     </div>
                   </div>
                   <Sparkline points={kpi.pts} color={kpi.color} />
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
 
             <div className="parry-grid-12">
               <section className="parry-surface col-span-7 parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1598,12 +1667,20 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 </div>
               </aside>
             </div>
-          </>
+          </motion.div>
         )}
 
         {/* 2. PEOPLE & HEALTH */}
         {section === 'people' && (
-          <section className="parry-surface parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <motion.section
+            key="people"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            className="parry-surface parry-admin-card"
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
               <div>
                 <h2 className="display-tight" style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
@@ -1764,12 +1841,19 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 })}
               </div>
             )}
-          </section>
+          </motion.section>
         )}
 
         {/* 3. USAGE & INSIGHTS */}
         {section === 'behavior' && (
-          <div className="parry-grid-12">
+          <motion.div
+            key="behavior"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            className="parry-grid-12"
+          >
             <section className="parry-surface col-span-7 parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <span style={{ fontWeight: 600, fontSize: 16 }}>Page Activity Map</span>
@@ -1800,14 +1884,17 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                           ? 'var(--accent)'
                           : 'var(--status-danger)';
                   return (
-                    <div
+                    <motion.div
                       key={idx}
+                      whileHover={{ scale: 1.15, y: -2 }}
+                      transition={SPRING_FAST}
                       title={`Area (${(idx % 10) * 10}%, ${Math.floor(idx / 10) * 10}%): ${val} interactions`}
                       style={{
                         aspectRatio: '16 / 10',
                         borderRadius: 6,
                         backgroundColor: bg,
                         border: '1px solid var(--hairline)',
+                        cursor: 'default',
                       }}
                     />
                   );
@@ -1913,12 +2000,19 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 )}
               </div>
             </aside>
-          </div>
+          </motion.div>
         )}
 
         {/* 4. RELEASES & VIP */}
         {section === 'releases' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <motion.div
+            key="releases"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+          >
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, alignItems: 'start' }}>
               <section className="parry-surface parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ fontWeight: 600, fontSize: 16 }}>Publish Release Note</div>
@@ -1928,7 +2022,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                       type="text"
                       required
                       className="parry-input tabular"
-                      placeholder="0.3.0"
+                      placeholder="0.4.0"
                       value={clVersion}
                       onChange={(e) => setClVersion(e.target.value)}
                     />
@@ -1994,7 +2088,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 600, fontSize: 15 }}>Push Live Desktop Update Notice</span>
                     <span className="parry-badge parry-badge-accent tabular">
-                      v{runtimeCfg.latestVersion || '0.3.0'} · {runtimeCfg.updateUrgency || 'silent'}
+                      v{runtimeCfg.latestVersion || '0.4.0'} · {runtimeCfg.updateUrgency || 'silent'}
                     </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -2002,7 +2096,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                       type="text"
                       required
                       className="parry-input tabular"
-                      placeholder="0.3.0"
+                      placeholder="0.4.0"
                       value={otaVersionInput}
                       onChange={(e) => setOtaVersionInput(e.target.value)}
                     />
@@ -2194,12 +2288,20 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 </div>
               ))}
             </section>
-          </div>
+          </motion.div>
         )}
 
         {/* 5. SUPPORT INBOX */}
         {section === 'inbox' && (
-          <section className="parry-surface parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <motion.section
+            key="inbox"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            className="parry-surface parry-admin-card"
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <h2 className="display-tight" style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
                 {tr('adminInbox')}
@@ -2251,12 +2353,20 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 />
               ))
             )}
-          </section>
+          </motion.section>
         )}
 
         {/* 6. LIVE PLATFORM CONTROLS */}
         {section === 'controls' && (
-          <section className="parry-surface parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <motion.section
+            key="controls"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+            className="parry-surface parry-admin-card"
+            style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2 className="display-tight" style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
@@ -2313,7 +2423,8 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                     <div style={{ fontWeight: 600, fontSize: 14 }}>{item.title}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 2 }}>{item.desc}</div>
                   </div>
-                  <button
+                  <motion.button
+                    whileTap={{ scale: 0.94 }}
                     type="button"
                     role="switch"
                     aria-checked={runtimeCfg[item.key]}
@@ -2323,7 +2434,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                     onClick={() => void handleSaveRuntimeConfig({ ...runtimeCfg, [item.key]: !runtimeCfg[item.key] })}
                   >
                     <span className="parry-switch-thumb" />
-                  </button>
+                  </motion.button>
                 </div>
               ))}
             </div>
@@ -2336,7 +2447,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 <input
                   type="text"
                   className="parry-input"
-                  placeholder="e.g. PARRY v0.2.0 for Windows is now available."
+                  placeholder="e.g. PARRY v0.4.0 for Windows is now available."
                   value={runtimeCfg.announcementText}
                   onChange={(e) => setRuntimeCfg({ ...runtimeCfg, announcementText: e.target.value })}
                 />
@@ -2352,48 +2463,59 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                   onChange={(e) => setRuntimeCfg({ ...runtimeCfg, maintenanceNote: e.target.value })}
                 />
               </div>
-              <button
+              <motion.button
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 className="parry-btn parry-btn-primary"
                 style={{ width: 'fit-content' }}
                 onClick={() => void handleSaveRuntimeConfig(runtimeCfg)}
               >
                 Save messages
-              </button>
+              </motion.button>
             </div>
-          </section>
+          </motion.section>
         )}
 
         {/* 7. DATA & ACTIVITY LOG */}
         {section === 'data' && (
-          <DatabaseManager
-            dbDocs={dbDocs}
-            logs={logs}
-            permissionDeniedCols={permissionDeniedCols}
-            userUid={user.uid}
-            t={tr}
-            onSaveDocument={async (col, docId, parsed) => {
-              try {
-                await setDoc(doc(getFirebaseDb(), col, docId), parsed);
-                await logAction('edit_document', `${col}/${docId}`, 'Saved edited JSON');
-                await loadAll();
-              } catch (err) {
-                handleMutationError(err);
-                throw err;
-              }
-            }}
-            onDeleteDocument={async (col, docId) => {
-              try {
-                await deleteDoc(doc(getFirebaseDb(), col, docId));
-                await logAction('delete_document', `${col}/${docId}`, 'Deleted record');
-                await loadAll();
-              } catch (err) {
-                handleMutationError(err);
-                throw err;
-              }
-            }}
-          />
+          <motion.div
+            key="data"
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            transition={SPRING_DEFAULT}
+          >
+            <DatabaseManager
+              dbDocs={dbDocs}
+              logs={logs}
+              permissionDeniedCols={permissionDeniedCols}
+              userUid={user.uid}
+              t={tr}
+              onSaveDocument={async (col, docId, parsed) => {
+                try {
+                  await setDoc(doc(getFirebaseDb(), col, docId), parsed);
+                  await logAction('edit_document', `${col}/${docId}`, 'Saved edited JSON');
+                  await loadAll();
+                } catch (err) {
+                  handleMutationError(err);
+                  throw err;
+                }
+              }}
+              onDeleteDocument={async (col, docId) => {
+                try {
+                  await deleteDoc(doc(getFirebaseDb(), col, docId));
+                  await logAction('delete_document', `${col}/${docId}`, 'Deleted record');
+                  await loadAll();
+                } catch (err) {
+                  handleMutationError(err);
+                  throw err;
+                }
+              }}
+            />
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
 
       {/* Slide-Over Member Profile Drawer */}

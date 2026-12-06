@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   IconAlertCircle,
   IconBug,
   IconCheck,
@@ -364,7 +370,12 @@ export function SupportView({
   };
 
   return (
-    <div className="parry-grid-12 parry-enter">
+    <motion.div
+      className="parry-grid-12"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       {/* Left 7 cols: Support Form + Focus Summary + Opt-in Diagnostics */}
       <section
         className="parry-surface col-span-7"
@@ -382,27 +393,36 @@ export function SupportView({
           </p>
         </div>
 
-        {submitted && (
-          <div
-            className="parry-surface-low"
-            style={{
-              padding: 14,
-              borderRadius: 12,
-              borderColor: 'var(--status-active)',
-              color: 'var(--status-active)',
-              fontSize: 13.5,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <IconCheck size={16} />
-            <span>{t('ticketSubmitted')}</span>
-          </div>
-        )}
+        <AnimatePresence>
+          {submitted && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_FAST}
+              className="parry-surface-low"
+              style={{
+                padding: 14,
+                borderRadius: 12,
+                borderColor: 'var(--status-active)',
+                color: 'var(--status-active)',
+                fontSize: 13.5,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <IconCheck size={16} />
+              <span>{t('ticketSubmitted')}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {(errorMsg || draftSavedNotice) && (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SPRING_FAST}
             className="parry-surface-low"
             style={{
               padding: 14,
@@ -434,7 +454,9 @@ export function SupportView({
               </div>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
+              <motion.button
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 className="parry-btn"
                 data-track-id="support-copy-report"
@@ -443,9 +465,11 @@ export function SupportView({
               >
                 <IconCopy size={14} />
                 <span>{copiedNotice ? t('supportCopied') : t('supportCopyReport')}</span>
-              </button>
+              </motion.button>
               {errorMsg && (
-                <button
+                <motion.button
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
                   type="button"
                   disabled={busy || !email.trim() || !subject.trim() || !message.trim()}
                   className="parry-btn parry-btn-tonal"
@@ -455,10 +479,10 @@ export function SupportView({
                 >
                   <IconRefresh size={14} />
                   <span>{dx('retrySend')}</span>
-                </button>
+                </motion.button>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -469,17 +493,42 @@ export function SupportView({
                 {t('supportPlatformLabel')}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {platforms.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`parry-btn ${platform === p.id ? 'parry-btn-primary' : ''}`}
-                    style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-                    onClick={() => setPlatform(p.id)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                {platforms.map((p) => {
+                  const active = platform === p.id;
+                  return (
+                    <motion.button
+                      key={p.id}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn"
+                      style={{
+                        position: 'relative',
+                        height: 34,
+                        padding: '0 12px',
+                        fontSize: 12.5,
+                        color: active ? '#fff' : 'var(--ink)',
+                        borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                        backgroundColor: active ? 'transparent' : 'var(--s-low)',
+                      }}
+                      onClick={() => setPlatform(p.id)}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="desktop-support-platform-pill"
+                          transition={SPRING_FAST}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            borderRadius: 'inherit',
+                            backgroundColor: 'var(--accent)',
+                          }}
+                        />
+                      )}
+                      <span style={{ position: 'relative', zIndex: 1 }}>{p.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
             </div>
 
@@ -488,17 +537,42 @@ export function SupportView({
                 {t('supportCategoryLabel')}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {categories.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`parry-btn ${category === c.id ? 'parry-btn-tonal' : ''}`}
-                    style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-                    onClick={() => setCategory(c.id)}
-                  >
-                    {c.label}
-                  </button>
-                ))}
+                {categories.map((c) => {
+                  const active = category === c.id;
+                  return (
+                    <motion.button
+                      key={c.id}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn"
+                      style={{
+                        position: 'relative',
+                        height: 34,
+                        padding: '0 12px',
+                        fontSize: 12.5,
+                        color: active ? '#fff' : 'var(--ink)',
+                        borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                        backgroundColor: active ? 'transparent' : 'var(--s-low)',
+                      }}
+                      onClick={() => setCategory(c.id)}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="desktop-support-cat-pill"
+                          transition={SPRING_FAST}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            borderRadius: 'inherit',
+                            backgroundColor: 'var(--accent)',
+                          }}
+                        />
+                      )}
+                      <span style={{ position: 'relative', zIndex: 1 }}>{c.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -683,7 +757,8 @@ export function SupportView({
                   </div>
                 </div>
               </div>
-              <button
+              <motion.button
+                whileTap={{ scale: 0.94 }}
                 type="button"
                 role="switch"
                 aria-checked={includeDiagnostics}
@@ -694,7 +769,7 @@ export function SupportView({
                 onClick={() => setIncludeDiagnostics((prev) => !prev)}
               >
                 <span className="parry-switch-thumb" />
-              </button>
+              </motion.button>
             </div>
 
             <div>
@@ -706,107 +781,118 @@ export function SupportView({
                 style={{ height: 30, padding: '0 8px', fontSize: 12 }}
               >
                 <span>{t('supportPreviewDiag')}</span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    transform: previewExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: 'transform 160ms var(--ease-effect)',
-                  }}
+                <motion.span
+                  animate={{ rotate: previewExpanded ? 180 : 0 }}
+                  transition={SPRING_FAST}
+                  style={{ display: 'inline-flex' }}
                 >
                   <IconChevronDown size={14} />
-                </span>
+                </motion.span>
               </button>
             </div>
 
-            {previewExpanded && diagnostics && (
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: 'var(--s)',
-                  border: '1px solid var(--hairline)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                    gap: 8,
-                    fontSize: 12,
-                  }}
+            <AnimatePresence>
+              {previewExpanded && diagnostics && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={SPRING_FAST}
+                  style={{ overflow: 'hidden' }}
                 >
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagAppVersion')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>v{diagnostics.appVersion}</span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagDevice')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>
-                      {diagnostics.osVersion || diagnostics.os} ({diagnostics.arch})
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagMemory')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>
-                      {diagnostics.totalMemoryMb ? `${diagnostics.totalMemoryMb} MB` : '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagCpu')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>
-                      {diagnostics.cpuCount ?? '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagSync')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>
-                      {diagnostics.syncStatus} ({diagnostics.pendingSyncCount})
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--ink-2)' }}>{dx('diagErrors')}: </span>
-                    <span className="tabular" style={{ fontWeight: 600 }}>
-                      {diagnostics.recentErrors.length === 0
-                        ? dx('diagNoErrors')
-                        : diagnostics.recentErrors.length}
-                    </span>
-                  </div>
-                </div>
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      backgroundColor: 'var(--s)',
+                      border: '1px solid var(--hairline)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                        gap: 8,
+                        fontSize: 12,
+                      }}
+                    >
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagAppVersion')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>v{diagnostics.appVersion}</span>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagDevice')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>
+                          {diagnostics.osVersion || diagnostics.os} ({diagnostics.arch})
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagMemory')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>
+                          {diagnostics.totalMemoryMb ? `${diagnostics.totalMemoryMb} MB` : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagCpu')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>
+                          {diagnostics.cpuCount ?? '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagSync')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>
+                          {diagnostics.syncStatus} ({diagnostics.pendingSyncCount})
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--ink-2)' }}>{dx('diagErrors')}: </span>
+                        <span className="tabular" style={{ fontWeight: 600 }}>
+                          {diagnostics.recentErrors.length === 0
+                            ? dx('diagNoErrors')
+                            : diagnostics.recentErrors.length}
+                        </span>
+                      </div>
+                    </div>
 
-                <pre
-                  className="tabular"
-                  style={{
-                    margin: 0,
-                    padding: 10,
-                    borderRadius: 8,
-                    backgroundColor: 'var(--s-low)',
-                    border: '1px solid var(--hairline)',
-                    fontSize: 11,
-                    lineHeight: 1.45,
-                    color: 'var(--ink-2)',
-                    maxHeight: 170,
-                    overflow: 'auto',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {JSON.stringify(diagnostics, null, 2)}
-                </pre>
-              </div>
-            )}
+                    <pre
+                      className="tabular"
+                      style={{
+                        margin: 0,
+                        padding: 10,
+                        borderRadius: 8,
+                        backgroundColor: 'var(--s-low)',
+                        border: '1px solid var(--hairline)',
+                        fontSize: 11,
+                        lineHeight: 1.45,
+                        color: 'var(--ink-2)',
+                        maxHeight: 170,
+                        overflow: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {JSON.stringify(diagnostics, null, 2)}
+                    </pre>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.01 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="submit"
             disabled={busy}
             className="parry-btn parry-btn-primary parry-btn-lg"
             data-track-id="desktop-support-submit"
           >
             {t('submitTicket')}
-          </button>
+          </motion.button>
         </form>
       </section>
 
@@ -815,7 +901,10 @@ export function SupportView({
         className="col-span-5"
         style={{ display: 'flex', flexDirection: 'column', gap: 16, alignSelf: 'start' }}
       >
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING_DEFAULT}
           className="parry-surface-low"
           style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}
         >
@@ -839,16 +928,21 @@ export function SupportView({
             <li>{t('supportGuide2')}</li>
             <li>{t('supportGuide3')}</li>
           </ul>
-        </div>
+        </motion.div>
 
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...SPRING_DEFAULT, delay: 0.05 }}
           className="parry-surface-low"
           style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <span style={{ fontWeight: 600, fontSize: 14.5 }}>{t('supportHistoryTitle')}</span>
             {user && (
-              <button
+              <motion.button
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 disabled={loadingTickets}
                 className="parry-btn parry-btn-ghost"
@@ -857,7 +951,7 @@ export function SupportView({
                 style={{ width: 30, height: 30, padding: 0 }}
               >
                 <IconRefresh size={14} />
-              </button>
+              </motion.button>
             )}
           </div>
 
@@ -874,51 +968,62 @@ export function SupportView({
               {dx('noTicketsYet')}
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {myTickets.map((tk) => (
-                <div
-                  key={tk.id}
-                  className="parry-surface"
-                  style={{
-                    padding: 14,
-                    borderRadius: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <strong style={{ fontSize: 13, color: 'var(--ink)' }}>{tk.subject}</strong>
-                    <span className={`parry-badge ${statusBadgeClass(tk.status)}`} style={{ height: 22, fontSize: 11 }}>
-                      {statusLabel(tk.status)}
-                    </span>
-                  </div>
-                  <div className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                    {formatLocaleDate(locale, tk.createdAt)} · v{tk.appVersion || DESKTOP_APP_VERSION}
-                  </div>
-                  {tk.adminNote && (
-                    <div
-                      style={{
-                        marginTop: 4,
-                        padding: '8px 10px',
-                        borderRadius: 10,
-                        backgroundColor: 'var(--s-low)',
-                        border: '1px solid var(--hairline)',
-                        fontSize: 12.5,
-                        color: 'var(--ink)',
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      <strong>{dx('teamReplyLabel')}: </strong>
-                      {tk.adminNote}
+            <motion.div
+              variants={STAGGER_CONTAINER}
+              initial="initial"
+              animate="animate"
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <AnimatePresence mode="popLayout">
+                {myTickets.map((tk) => (
+                  <motion.div
+                    key={tk.id}
+                    layout
+                    variants={STAGGER_ITEM}
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_FAST}
+                    className="parry-surface"
+                    style={{
+                      padding: 14,
+                      borderRadius: 14,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--ink)' }}>{tk.subject}</strong>
+                      <span className={`parry-badge ${statusBadgeClass(tk.status)}`} style={{ height: 22, fontSize: 11 }}>
+                        {statusLabel(tk.status)}
+                      </span>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    <div className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
+                      {formatLocaleDate(locale, tk.createdAt)} · v{tk.appVersion || DESKTOP_APP_VERSION}
+                    </div>
+                    {tk.adminNote && (
+                      <div
+                        style={{
+                          marginTop: 4,
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          backgroundColor: 'var(--s-low)',
+                          border: '1px solid var(--hairline)',
+                          fontSize: 12.5,
+                          color: 'var(--ink)',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong>{dx('teamReplyLabel')}: </strong>
+                        {tk.adminNote}
+                      </div>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
           )}
-        </div>
+        </motion.div>
       </aside>
-    </div>
+    </motion.div>
   );
 }

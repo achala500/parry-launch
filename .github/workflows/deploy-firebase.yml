@@ -21,12 +21,12 @@ jobs:
       - name: Build @parry/web
         run: npm run build --workspace=@parry/web
 
-      - name: Verify v0.3.0 release packages and latest.json in apps/web/dist/downloads
+      - name: Verify v0.4.0 release packages and latest.json in apps/web/dist/downloads
         run: |
           for f in \
-            PARRY-Chrome-Edge-Extension-v0.3.0.zip \
-            PARRY-Windows11-Build-And-Signing-Kit-v0.3.0.zip \
-            parry-client-source-v0.3.0.zip \
+            PARRY-Chrome-Edge-Extension-v0.4.0.zip \
+            PARRY-Windows11-Build-And-Signing-Kit-v0.4.0.zip \
+            parry-client-source-v0.4.0.zip \
             latest.json \
             SHA256SUMS.txt; do
             test -s "apps/web/dist/downloads/$f"

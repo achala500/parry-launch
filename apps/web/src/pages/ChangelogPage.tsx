@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  HOVER_LIFT,
   IconCheck,
   IconDownload,
   IconRefresh,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   collection,
   createTranslator,
   formatLocaleDate,
@@ -18,6 +25,22 @@ import { Reveal, onSpecularMove } from '../components/Reveal';
 
 const BASELINE_RELEASES_BY_LOCALE: Record<Locale, ChangelogEntry[]> = {
   en: [
+    {
+      id: 'v0.4.0',
+      version: '0.4.0',
+      title: 'Signed Auto-Updater Recovery, Verified Self-Updater & GPU Motion Engine',
+      date: '2026-12-06',
+      channel: 'stable',
+      platforms: ['Windows 11', 'Windows 10', 'Web Portal', 'Extension'],
+      summary:
+        'Replaces unsigned update bundles with real Tauri Ed25519 Minisign release signatures, adds a native Rust SHA-256 verified self-updater fallback that relaunches setup automatically, and brings spring-physics GPU animations across every screen.',
+      highlights: [
+        'Real Tauri Ed25519 signature verification in GitHub Actions + multi-target latest.json (NSIS & MSI)',
+        'Native Rust HTTPS streaming + SHA256SUMS verification fallback with automatic elevation/relaunch',
+        'GPU spring AnimatePresence route transitions, layoutId capsules, shimmer progress bars, and optical orbital prism',
+      ],
+      published: true,
+    },
     {
       id: 'v0.3.0',
       version: '0.3.0',
@@ -358,10 +381,10 @@ export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProp
   const t = providedT ?? createTranslator(locale);
   const baseList = BASELINE_RELEASES_BY_LOCALE[locale] ?? BASELINE_RELEASES_BY_LOCALE.en;
   const baseline = useMemo(() => {
-    const has030 = baseList.some((entry) => entry.version === '0.3.0');
-    if (has030) return baseList;
-    const v030 = BASELINE_RELEASES_BY_LOCALE.en[0];
-    return v030 ? [v030, ...baseList] : baseList;
+    const missing = BASELINE_RELEASES_BY_LOCALE.en.filter(
+      (enEntry) => !baseList.some((b) => b.version === enEntry.version),
+    );
+    return missing.length > 0 ? [...missing, ...baseList] : baseList;
   }, [baseList]);
 
   const [remoteReleases, setRemoteReleases] = useState<ChangelogEntry[] | null>(null);
@@ -449,50 +472,88 @@ export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProp
           {platformButtons.map((p) => {
             const active = platformFilter === p.id;
             return (
-              <button
+              <motion.button
                 key={p.id}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 aria-pressed={active}
-                className={`parry-btn ${active ? 'parry-btn-primary' : ''}`}
+                className="parry-btn"
                 style={{
+                  position: 'relative',
                   height: 36,
                   padding: '0 14px',
                   fontSize: 13,
+                  color: active ? '#fff' : 'var(--ink)',
                   borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                  backgroundColor: 'transparent',
                 }}
                 onClick={() => setPlatformFilter(p.id)}
               >
-                {p.label}
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="changelog-plat-pill"
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      backgroundColor: 'var(--accent)',
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1 }}>{p.label}</span>
+              </motion.button>
             );
           })}
 
           {channelButtons.map((c) => {
             const active = channelFilter === c.id;
             return (
-              <button
+              <motion.button
                 key={c.id}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
                 aria-pressed={active}
-                className={`parry-btn ${active ? 'parry-btn-primary' : ''}`}
+                className="parry-btn"
                 style={{
+                  position: 'relative',
                   height: 36,
                   padding: '0 14px',
                   fontSize: 13,
+                  color: active ? 'var(--accent-text)' : 'var(--ink)',
                   borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                  backgroundColor: 'transparent',
                 }}
                 onClick={() => setChannelFilter(c.id)}
               >
-                {c.label}
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="changelog-chan-pill"
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      backgroundColor: 'var(--accent-tonal)',
+                      border: '1px solid var(--accent-border)',
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1 }}>{c.label}</span>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div
-          className="parry-surface parry-enter"
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING_DEFAULT}
+          className="parry-surface"
           style={{
             padding: 36,
             display: 'flex',
@@ -505,7 +566,9 @@ export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProp
           <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)' }}>
             {t('changelogEmptyBeta')}
           </div>
-          <button
+          <motion.button
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn parry-btn-primary"
             data-track-id="changelog-show-all"
@@ -516,10 +579,13 @@ export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProp
           >
             <IconRefresh size={14} />
             <span>{t('changelogShowAll')}</span>
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
       ) : (
-        <div
+        <motion.div
+          variants={STAGGER_CONTAINER}
+          initial="initial"
+          animate="animate"
           style={{
             position: 'relative',
             display: 'flex',
@@ -539,125 +605,136 @@ export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProp
             }}
           />
 
-          {filtered.map((rel, idx) => (
-            <Reveal key={rel.id ?? rel.version} delayMs={idx * 45}>
-              <article
-                className="parry-surface parry-interactive"
-                onPointerMove={onSpecularMove}
-                style={{
-                  padding: 'clamp(22px, 3vw, 28px)',
-                  position: 'relative',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 16,
-                }}
-              >
-                <span
+          <AnimatePresence mode="popLayout">
+            {filtered.map((rel, idx) => (
+              <Reveal key={rel.id ?? rel.version} delayMs={idx * 45}>
+                <motion.article
+                  variants={STAGGER_ITEM}
+                  whileHover={HOVER_LIFT}
+                  transition={SPRING_FAST}
+                  className="parry-surface parry-interactive"
+                  onPointerMove={onSpecularMove}
                   style={{
-                    position: 'absolute',
-                    left: -22,
-                    top: 32,
-                    width: 12,
-                    height: 12,
-                    borderRadius: 9999,
-                    backgroundColor:
-                      rel.channel === 'stable' ? 'var(--accent)' : 'var(--status-warn)',
-                    border: '2px solid var(--canvas)',
-                  }}
-                />
-
-                <div
-                  style={{
+                    padding: 'clamp(22px, 3vw, 28px)',
+                    position: 'relative',
                     display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
+                    flexDirection: 'column',
+                    gap: 16,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="parry-badge parry-badge-accent tabular">v{rel.version}</span>
-                    <span
-                      className={`parry-badge ${
-                        rel.channel === 'stable' ? 'parry-badge-active' : 'parry-badge-warn'
-                      }`}
-                    >
-                      {rel.channel === 'stable' ? t('changelogStable') : t('changelogBeta')}
-                    </span>
-                    {rel.platforms.map((pl) => (
-                      <span key={pl} className="parry-badge">
-                        {platformBadgeLabel(pl)}
-                      </span>
-                    ))}
-                  </div>
-                  <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
-                    {formatLocaleDate(locale, rel.date)}
-                  </span>
-                </div>
-
-                <div>
-                  <h2 className="display-tight" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>
-                    {rel.title}
-                  </h2>
-                  <p style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.6 }}>
-                    {rel.summary}
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {rel.highlights.map((h) => (
-                    <div
-                      key={h}
-                      style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13.5 }}
-                    >
-                      <span style={{ color: 'var(--status-active)', marginTop: 3, display: 'flex', flexShrink: 0 }}>
-                        <IconCheck size={14} />
-                      </span>
-                      <span>{h}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div
-                  style={{
-                    paddingTop: 10,
-                    borderTop: '1px solid var(--hairline)',
-                    display: 'flex',
-                    gap: 10,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <a
-                    href={`/downloads/PARRY_${rel.version}_x64_en-US.msi`}
-                    download
-                    className="parry-btn parry-btn-primary"
-                    style={{ textDecoration: 'none', height: 36, fontSize: 13 }}
-                  >
-                    <IconDownload size={14} />
-                    <span>
-                      {t('downloadWindowsMsi')} · v{rel.version}
-                    </span>
-                  </a>
-                  <a
-                    href={`/downloads/PARRY_${rel.version}_x64-setup.exe`}
-                    download
-                    className="parry-btn"
+                  <span
                     style={{
-                      textDecoration: 'none',
-                      height: 36,
-                      fontSize: 13,
-                      borderColor: 'var(--hairline-strong)',
+                      position: 'absolute',
+                      left: -22,
+                      top: 32,
+                      width: 12,
+                      height: 12,
+                      borderRadius: 9999,
+                      backgroundColor:
+                        rel.channel === 'stable' ? 'var(--accent)' : 'var(--status-warn)',
+                      border: '2px solid var(--canvas)',
+                    }}
+                  />
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
                     }}
                   >
-                    <span>
-                      {t('downloadWindowsExe')} · v{rel.version}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className="parry-badge parry-badge-accent tabular">v{rel.version}</span>
+                      <span
+                        className={`parry-badge ${
+                          rel.channel === 'stable' ? 'parry-badge-active' : 'parry-badge-warn'
+                        }`}
+                      >
+                        {rel.channel === 'stable' ? t('changelogStable') : t('changelogBeta')}
+                      </span>
+                      {rel.platforms.map((pl) => (
+                        <span key={pl} className="parry-badge">
+                          {platformBadgeLabel(pl)}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
+                      {formatLocaleDate(locale, rel.date)}
                     </span>
-                  </a>
-                </div>
-              </article>
-            </Reveal>
-          ))}
-        </div>
+                  </div>
+
+                  <div>
+                    <h2 className="display-tight" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>
+                      {rel.title}
+                    </h2>
+                    <p style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.6 }}>
+                      {rel.summary}
+                    </p>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {rel.highlights.map((h) => (
+                      <div
+                        key={h}
+                        style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13.5 }}
+                      >
+                        <span style={{ color: 'var(--status-active)', marginTop: 3, display: 'flex', flexShrink: 0 }}>
+                          <IconCheck size={14} />
+                        </span>
+                        <span>{h}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div
+                    style={{
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--hairline)',
+                      display: 'flex',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <motion.a
+                      whileHover={{ y: -1, scale: 1.015 }}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      href={`/downloads/PARRY_${rel.version}_x64_en-US.msi`}
+                      download
+                      className="parry-btn parry-btn-primary"
+                      style={{ textDecoration: 'none', height: 36, fontSize: 13 }}
+                    >
+                      <IconDownload size={14} />
+                      <span>
+                        {t('downloadWindowsMsi')} · v{rel.version}
+                      </span>
+                    </motion.a>
+                    <motion.a
+                      whileHover={{ y: -1, scale: 1.015 }}
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      href={`/downloads/PARRY_${rel.version}_x64-setup.exe`}
+                      download
+                      className="parry-btn"
+                      style={{
+                        textDecoration: 'none',
+                        height: 36,
+                        fontSize: 13,
+                        borderColor: 'var(--hairline-strong)',
+                      }}
+                    >
+                      <span>
+                        {t('downloadWindowsExe')} · v{rel.version}
+                      </span>
+                    </motion.a>
+                  </div>
+                </motion.article>
+              </Reveal>
+            ))}
+          </AnimatePresence>
+        </motion.div>
       )}
     </div>
   );

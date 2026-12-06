@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Activity, Award, Clock, Flame, Shield, ShieldCheck, TrendingUp } from 'lucide-react';
 import {
   Area,
@@ -13,8 +13,13 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  SPRING_DEFAULT,
   SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   formatLocaleNumber,
+  useAnimatedNumber,
   type EnforcementPolicy,
   type FocusSession,
   type Locale,
@@ -196,6 +201,7 @@ export function InsightsView({
   const catDenom = Math.max(1, cat.focusedSec + cat.productiveSec + cat.neutralSec + cat.distractingSec);
 
   const score = summary?.focusScore ?? 0;
+  const animatedScore = useAnimatedNumber(summary?.hasData ? score : 0, 520);
   const scoreRingR = 38;
   const scoreRingC = 2 * Math.PI * scoreRingR;
   const scoreOffset = scoreRingC * (1 - Math.min(100, Math.max(0, score)) / 100);
@@ -211,7 +217,12 @@ export function InsightsView({
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }} className="parry-enter">
+    <motion.div
+      style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       {/* Top Hero Card */}
       <section
         className="parry-surface"
@@ -269,8 +280,10 @@ export function InsightsView({
               {RANGES.map((item) => {
                 const active = range === item.id;
                 return (
-                  <button
+                  <motion.button
                     key={item.id}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
                     type="button"
                     onClick={() => setRange(item.id)}
                     style={{
@@ -301,7 +314,7 @@ export function InsightsView({
                       />
                     )}
                     <span style={{ position: 'relative', zIndex: 1 }}>{item.label}</span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -335,7 +348,7 @@ export function InsightsView({
                   }}
                 >
                   <span className="tabular display-tight" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>
-                    {summary?.hasData ? formatLocaleNumber(locale, score, 0) : '--'}
+                    {summary?.hasData ? formatLocaleNumber(locale, Math.round(animatedScore), 0) : '--'}
                   </span>
                 </div>
               </div>
@@ -364,16 +377,52 @@ export function InsightsView({
             {summary?.hasData ? (
               <>
                 {cat.focusedSec > 0 && (
-                  <div style={{ width: `${(cat.focusedSec / catDenom) * 100}%`, backgroundColor: 'var(--cat-focused)' }} />
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={SPRING_DEFAULT}
+                    style={{
+                      transformOrigin: 'left',
+                      width: `${(cat.focusedSec / catDenom) * 100}%`,
+                      backgroundColor: 'var(--cat-focused)',
+                    }}
+                  />
                 )}
                 {cat.productiveSec > 0 && (
-                  <div style={{ width: `${(cat.productiveSec / catDenom) * 100}%`, backgroundColor: 'var(--cat-productive)' }} />
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={SPRING_DEFAULT}
+                    style={{
+                      transformOrigin: 'left',
+                      width: `${(cat.productiveSec / catDenom) * 100}%`,
+                      backgroundColor: 'var(--cat-productive)',
+                    }}
+                  />
                 )}
                 {cat.neutralSec > 0 && (
-                  <div style={{ width: `${(cat.neutralSec / catDenom) * 100}%`, backgroundColor: 'var(--cat-neutral)' }} />
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={SPRING_DEFAULT}
+                    style={{
+                      transformOrigin: 'left',
+                      width: `${(cat.neutralSec / catDenom) * 100}%`,
+                      backgroundColor: 'var(--cat-neutral)',
+                    }}
+                  />
                 )}
                 {cat.distractingSec > 0 && (
-                  <div style={{ width: `${(cat.distractingSec / catDenom) * 100}%`, backgroundColor: 'var(--cat-distracting)' }} />
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={SPRING_DEFAULT}
+                    style={{
+                      transformOrigin: 'left',
+                      width: `${(cat.distractingSec / catDenom) * 100}%`,
+                      backgroundColor: 'var(--cat-distracting)',
+                    }}
+                  />
                 )}
               </>
             ) : null}
@@ -585,8 +634,10 @@ export function InsightsView({
                       ? 'var(--accent)'
                       : 'var(--status-active)';
               return (
-                <div
+                <motion.div
                   key={cell.hour}
+                  whileHover={{ scale: 1.14, y: -2 }}
+                  transition={SPRING_FAST}
                   title={`${cell.label} · ${formatDurationHuman(cell.focusSec, hUnit, mUnit)}`}
                   style={{
                     borderRadius: 8,
@@ -594,12 +645,13 @@ export function InsightsView({
                     backgroundColor: bg,
                     border: '1px solid var(--hairline)',
                     textAlign: 'center',
+                    cursor: 'default',
                   }}
                 >
                   <span className="tabular" style={{ fontSize: 10.5, color: cell.focusSec > 0 ? 'var(--ink)' : 'var(--ink-2)' }}>
                     {String(cell.hour).padStart(2, '0')}
                   </span>
-                </div>
+                </motion.div>
               );
             })}
           </div>
@@ -614,8 +666,10 @@ export function InsightsView({
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
             {milestones.map((m) => (
-              <div
+              <motion.div
                 key={m.id}
+                whileHover={{ y: -2, scale: 1.015 }}
+                transition={SPRING_FAST}
                 className="parry-surface"
                 style={{
                   padding: 12,
@@ -652,7 +706,7 @@ export function InsightsView({
                 <div style={{ fontSize: 11, color: m.unlocked ? 'var(--status-active)' : 'var(--ink-2)' }}>
                   {m.unlocked ? v3('milestoneUnlocked') : v3('milestoneLocked')}
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </section>
@@ -669,72 +723,89 @@ export function InsightsView({
             {v3('warmingUpBanner')}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {summary.topApps.map((app) => {
-              const isShielded = blockedSet.has(app.exeName.trim().toLowerCase());
-              const barWidth = Math.max(4, Math.round((app.seconds / topAppMax) * 100));
-              return (
-                <div
-                  key={app.appId}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(160px, 1.3fr) minmax(80px, 1fr) 78px auto',
-                    alignItems: 'center',
-                    gap: 14,
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    backgroundColor: 'var(--s-low)',
-                    border: '1px solid var(--hairline)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <AppIconTile name={app.name} iconDataUrl={app.iconDataUrl} size={28} />
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          fontSize: 13,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {app.name}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--ink-2)' }}>{app.category}</div>
-                    </div>
-                  </div>
-
-                  <div style={{ height: 7, borderRadius: 9999, backgroundColor: 'var(--s-high)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        height: '100%',
-                        width: `${barWidth}%`,
-                        borderRadius: 9999,
-                        backgroundColor: isShielded ? 'var(--status-warn)' : 'var(--accent)',
-                      }}
-                    />
-                  </div>
-
-                  <span className="tabular" style={{ fontSize: 12.5, fontWeight: 600, textAlign: 'right' }}>
-                    {formatDurationHuman(app.seconds, hUnit, mUnit)}
-                  </span>
-
-                  <button
-                    type="button"
-                    className={`parry-btn ${isShielded ? 'parry-btn-tonal' : ''}`}
-                    style={{ height: 30, padding: '0 10px', fontSize: 12 }}
-                    onClick={() => onToggleShieldApp(app.exeName, app.name)}
+          <motion.div
+            variants={STAGGER_CONTAINER}
+            initial="initial"
+            animate="animate"
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
+            <AnimatePresence mode="popLayout">
+              {summary.topApps.map((app) => {
+                const isShielded = blockedSet.has(app.exeName.trim().toLowerCase());
+                const barWidth = Math.max(4, Math.round((app.seconds / topAppMax) * 100));
+                return (
+                  <motion.div
+                    key={app.appId}
+                    layout
+                    variants={STAGGER_ITEM}
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_FAST}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(160px, 1.3fr) minmax(80px, 1fr) 78px auto',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      backgroundColor: 'var(--s-low)',
+                      border: '1px solid var(--hairline)',
+                    }}
                   >
-                    {isShielded ? <ShieldCheck size={13} /> : <Shield size={13} />}
-                    <span>{isShielded ? v3('shieldedAction') : v3('shieldAction')}</span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <AppIconTile name={app.name} iconDataUrl={app.iconDataUrl} size={28} />
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: 13,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {app.name}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-2)' }}>{app.category}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ height: 7, borderRadius: 9999, backgroundColor: 'var(--s-high)', overflow: 'hidden' }}>
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={SPRING_DEFAULT}
+                        style={{
+                          transformOrigin: 'left',
+                          height: '100%',
+                          width: `${barWidth}%`,
+                          borderRadius: 9999,
+                          backgroundColor: isShielded ? 'var(--status-warn)' : 'var(--accent)',
+                        }}
+                      />
+                    </div>
+
+                    <span className="tabular" style={{ fontSize: 12.5, fontWeight: 600, textAlign: 'right' }}>
+                      {formatDurationHuman(app.seconds, hUnit, mUnit)}
+                    </span>
+
+                    <motion.button
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className={`parry-btn ${isShielded ? 'parry-btn-tonal' : ''}`}
+                      style={{ height: 30, padding: '0 10px', fontSize: 12 }}
+                      onClick={() => onToggleShieldApp(app.exeName, app.name)}
+                    >
+                      {isShielded ? <ShieldCheck size={13} /> : <Shield size={13} />}
+                      <span>{isShielded ? v3('shieldedAction') : v3('shieldAction')}</span>
+                    </motion.button>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </motion.div>
         )}
       </section>
-    </div>
+    </motion.div>
   );
 }

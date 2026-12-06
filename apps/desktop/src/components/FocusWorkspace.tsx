@@ -1,8 +1,11 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ExternalLink, Lock, Pause, Play, ShieldAlert, Square } from 'lucide-react';
 import {
   OpticalPrismCanvas,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   formatLocaleNumber,
   type EnforcementPolicy,
   type InterceptionEvent,
@@ -180,7 +183,12 @@ export function FocusWorkspace({
         : t('difficultyStandardDesc');
 
   return (
-    <div className="parry-grid-12 parry-enter">
+    <motion.div
+      className="parry-grid-12"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       {/* Left 7 Cols: Living Focus Orb Centerpiece */}
       <section
         className="parry-surface parry-grain col-span-7"
@@ -209,16 +217,30 @@ export function FocusWorkspace({
           >
             {activeSession ? activeSession.title : t('focusPlanningTitle')}
           </span>
-          {activeSession && (
-            <span className="parry-badge tabular">
-              {formatLocaleNumber(locale, activeSession.interceptionsBlocked, 0)}{' '}
-              {t('interceptionsCount')}
-            </span>
-          )}
+          <AnimatePresence>
+            {activeSession && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={SPRING_FAST}
+                className="parry-badge tabular"
+              >
+                {formatLocaleNumber(locale, activeSession.interceptionsBlocked, 0)}{' '}
+                {t('interceptionsCount')}
+              </motion.span>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Living Focus Orb */}
-        <div
+        <motion.div
+          animate={{ scale: activeSession && !activeSession.paused ? [1, 1.015, 1] : 1 }}
+          transition={{
+            repeat: activeSession && !activeSession.paused ? Infinity : 0,
+            duration: 4,
+            ease: 'easeInOut',
+          }}
           style={{
             position: 'relative',
             width: 268,
@@ -228,6 +250,21 @@ export function FocusWorkspace({
             justifyContent: 'center',
           }}
         >
+          {activeSession && !activeSession.paused && (
+            <motion.div
+              aria-hidden="true"
+              animate={{ scale: [0.96, 1.08, 0.96], opacity: [0.32, 0.08, 0.32] }}
+              transition={{ repeat: Infinity, duration: 3.6, ease: 'easeInOut' }}
+              style={{
+                position: 'absolute',
+                inset: -8,
+                borderRadius: 9999,
+                border: '1px solid var(--accent-border)',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+
           <div
             aria-hidden="true"
             style={{
@@ -292,93 +329,135 @@ export function FocusWorkspace({
               {activeSession ? t('remainingTime') : selectedPolicy?.name}
             </span>
           </div>
-        </div>
+        </motion.div>
 
         {/* Active vs Idle Primary Controls */}
-        {!activeSession ? (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <motion.button
-              whileTap={{ scale: 0.975 }}
-              type="button"
-              className="parry-btn parry-btn-primary parry-btn-lg"
-              onClick={handleComposerLaunch}
+        <AnimatePresence mode="wait">
+          {!activeSession ? (
+            <motion.div
+              key="idle-controls"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_FAST}
+              style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}
             >
-              <Play size={16} />
-              <span>{t('startSession')}</span>
-            </motion.button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, width: '100%' }}>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button type="button" className="parry-btn parry-btn-tonal" onClick={onDetachCapsule}>
-                <ExternalLink size={15} />
-                <span>{t('detachCapsule')}</span>
-              </button>
+              <motion.button
+                whileHover={{ y: -2, scale: 1.02 }}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
+                type="button"
+                className="parry-btn parry-btn-primary parry-btn-lg"
+                onClick={handleComposerLaunch}
+              >
+                <Play size={16} />
+                <span>{t('startSession')}</span>
+              </motion.button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="active-controls"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_FAST}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, width: '100%' }}
+            >
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <motion.button
+                  whileHover={{ y: -1, scale: 1.02 }}
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  className="parry-btn parry-btn-tonal"
+                  onClick={onDetachCapsule}
+                >
+                  <ExternalLink size={15} />
+                  <span>{t('detachCapsule')}</span>
+                </motion.button>
 
-              {activeSession.difficulty !== 'deep_focus' && (
-                <>
-                  <button type="button" className="parry-btn" onClick={onTogglePause}>
-                    {activeSession.paused ? <Play size={15} /> : <Pause size={15} />}
-                    <span>{activeSession.paused ? t('resumeSession') : t('pauseSession')}</span>
-                  </button>
-                  <button type="button" className="parry-btn" onClick={() => onTakeBreak(5)}>
-                    {t('takeBreak5m')}
-                  </button>
-                  <button
-                    type="button"
-                    className="parry-btn parry-btn-danger"
-                    onClick={() => onEndSession(false)}
-                  >
-                    <Square size={14} />
-                    <span>{t('endSession')}</span>
-                  </button>
-                </>
-              )}
+                {activeSession.difficulty !== 'deep_focus' && (
+                  <>
+                    <motion.button
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn"
+                      onClick={onTogglePause}
+                    >
+                      {activeSession.paused ? <Play size={15} /> : <Pause size={15} />}
+                      <span>{activeSession.paused ? t('resumeSession') : t('pauseSession')}</span>
+                    </motion.button>
+                    <motion.button
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn"
+                      onClick={() => onTakeBreak(5)}
+                    >
+                      {t('takeBreak5m')}
+                    </motion.button>
+                    <motion.button
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn parry-btn-danger"
+                      onClick={() => onEndSession(false)}
+                    >
+                      <Square size={14} />
+                      <span>{t('endSession')}</span>
+                    </motion.button>
+                  </>
+                )}
 
+                {activeSession.difficulty === 'deep_focus' && (
+                  <span className="parry-badge" style={{ height: 34 }}>
+                    <Lock size={13} />
+                    <span>{t('difficultyDeepFocus')}</span>
+                  </span>
+                )}
+
+                <motion.button
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  className="parry-btn"
+                  onClick={() =>
+                    onTriggerIntervention(activeSession.policy.blockedProcesses[0] || 'Discord.exe')
+                  }
+                >
+                  <ShieldAlert size={14} />
+                  <span>{t('testIntervention')}</span>
+                </motion.button>
+              </div>
+
+              {/* Legal 10s Continuous Emergency Override Valve during Deep Focus */}
               {activeSession.difficulty === 'deep_focus' && (
-                <span className="parry-badge" style={{ height: 34 }}>
-                  <Lock size={13} />
-                  <span>{t('difficultyDeepFocus')}</span>
-                </span>
+                <motion.button
+                  whileTap={{ scale: 0.985 }}
+                  ref={emergPillRef}
+                  type="button"
+                  className="parry-btn parry-hold-pill"
+                  data-holding={holdingEmergency}
+                  onPointerDown={startEmergencyHold}
+                  onPointerUp={cancelEmergencyHold}
+                  onPointerLeave={cancelEmergencyHold}
+                  onPointerCancel={cancelEmergencyHold}
+                  style={{ minWidth: 244, height: 36, padding: '0 16px', fontSize: 12 }}
+                >
+                  <span className="parry-hold-fill" aria-hidden="true" />
+                  <span>{holdingEmergency ? v3('emergencyValveHolding') : v3('emergencyValveLabel')}</span>
+                </motion.button>
               )}
-
-              <button
-                type="button"
-                className="parry-btn"
-                onClick={() =>
-                  onTriggerIntervention(activeSession.policy.blockedProcesses[0] || 'Discord.exe')
-                }
-              >
-                <ShieldAlert size={14} />
-                <span>{t('testIntervention')}</span>
-              </button>
-            </div>
-
-            {/* Legal 10s Continuous Emergency Override Valve during Deep Focus */}
-            {activeSession.difficulty === 'deep_focus' && (
-              <button
-                ref={emergPillRef}
-                type="button"
-                className="parry-btn parry-hold-pill"
-                data-holding={holdingEmergency}
-                onPointerDown={startEmergencyHold}
-                onPointerUp={cancelEmergencyHold}
-                onPointerLeave={cancelEmergencyHold}
-                onPointerCancel={cancelEmergencyHold}
-                style={{ minWidth: 244, height: 36, padding: '0 16px', fontSize: 12 }}
-              >
-                <span className="parry-hold-fill" aria-hidden="true" />
-                <span>{holdingEmergency ? v3('emergencyValveHolding') : v3('emergencyValveLabel')}</span>
-              </button>
-            )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* Right 5 Cols: Focus Composer & Mode Tiers (recedes smoothly while active) */}
       <motion.aside
         animate={{ opacity: activeSession ? 0.65 : 1 }}
-        transition={{ duration: 0.2 }}
+        transition={SPRING_FAST}
         className="parry-surface-low col-span-5"
         style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 18, alignSelf: 'start' }}
       >
@@ -406,18 +485,44 @@ export function FocusWorkspace({
               </span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
-              {PRESETS_MIN.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`parry-btn tabular ${minutes === m ? 'parry-btn-tonal' : ''}`}
-                  style={{ height: 34 }}
-                  onClick={() => setMinutes(m)}
-                >
-                  {formatLocaleNumber(locale, m, 0)}
-                  {dx('minUnit')}
-                </button>
-              ))}
+              {PRESETS_MIN.map((m) => {
+                const selected = minutes === m;
+                return (
+                  <motion.button
+                    key={m}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
+                    type="button"
+                    className="parry-btn tabular"
+                    style={{
+                      position: 'relative',
+                      height: 34,
+                      color: selected ? 'var(--accent-text)' : 'var(--ink)',
+                      borderColor: selected ? 'transparent' : 'var(--hairline-strong)',
+                      backgroundColor: 'transparent',
+                    }}
+                    onClick={() => setMinutes(m)}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="focus-preset-pill"
+                        transition={SPRING_FAST}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: 'inherit',
+                          backgroundColor: 'var(--accent-tonal)',
+                          border: '1px solid var(--accent-border)',
+                        }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1 }}>
+                      {formatLocaleNumber(locale, m, 0)}
+                      {dx('minUnit')}
+                    </span>
+                  </motion.button>
+                );
+              })}
             </div>
             <input
               type="range"
@@ -442,21 +547,55 @@ export function FocusWorkspace({
                   { id: 'timeout', label: t('difficultyTimeout') },
                   { id: 'deep_focus', label: t('difficultyDeepFocus') },
                 ] as const
-              ).map((tier) => (
-                <button
-                  key={tier.id}
-                  type="button"
-                  className={`parry-btn ${difficulty === tier.id ? 'parry-btn-tonal' : ''}`}
-                  style={{ height: 34, fontSize: 12.5 }}
-                  onClick={() => setDifficulty(tier.id)}
-                >
-                  {tier.label}
-                </button>
-              ))}
+              ).map((tier) => {
+                const selected = difficulty === tier.id;
+                return (
+                  <motion.button
+                    key={tier.id}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
+                    type="button"
+                    className="parry-btn"
+                    style={{
+                      position: 'relative',
+                      height: 34,
+                      fontSize: 12.5,
+                      color: selected ? 'var(--accent-text)' : 'var(--ink)',
+                      borderColor: selected ? 'transparent' : 'var(--hairline-strong)',
+                      backgroundColor: 'transparent',
+                    }}
+                    onClick={() => setDifficulty(tier.id)}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="focus-difficulty-pill"
+                        transition={SPRING_FAST}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: 'inherit',
+                          backgroundColor: 'var(--accent-tonal)',
+                          border: '1px solid var(--accent-border)',
+                        }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1 }}>{tier.label}</span>
+                  </motion.button>
+                );
+              })}
             </div>
-            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-2)', lineHeight: 1.5 }}>
-              {tierDesc}
-            </p>
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={difficulty}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16 }}
+                style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-2)', lineHeight: 1.5 }}
+              >
+                {tierDesc}
+              </motion.p>
+            </AnimatePresence>
           </div>
 
           <div>
@@ -477,11 +616,17 @@ export function FocusWorkspace({
             </select>
           </div>
 
-          <button type="submit" className="parry-btn parry-btn-primary parry-btn-lg">
+          <motion.button
+            whileHover={{ y: -1, scale: 1.01 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
+            type="submit"
+            className="parry-btn parry-btn-primary parry-btn-lg"
+          >
             {t('startSession')}
-          </button>
+          </motion.button>
         </form>
       </motion.aside>
-    </div>
+    </motion.div>
   );
 }

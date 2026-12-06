@@ -1,6 +1,10 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   IconAlertCircle,
   IconCheck,
   IconDownload,
@@ -495,124 +499,191 @@ export function PortalPage({
 
   if (!user) {
     return (
-      <div
-        className="parry-surface parry-enter"
-        style={{
-          maxWidth: 440,
-          margin: '20px auto',
-          padding: 28,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-        }}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING_DEFAULT}
+        style={{ display: 'contents' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <IconUser size={18} />
-          <h1 className="display-tight" style={{ margin: 0, fontSize: 22 }}>
-            {t('accountHub')}
-          </h1>
-        </div>
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.55 }}>
-          {t('signInModalSub')}
-        </p>
-
-        <button
-          type="button"
-          disabled={busy}
-          className="parry-btn parry-btn-primary parry-btn-lg"
-          data-track-id="portal-google-signin"
-          onClick={() => void handleGoogleSignIn()}
+        <div
+          className="parry-surface"
+          style={{
+            maxWidth: 440,
+            margin: '20px auto',
+            padding: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
         >
-          <IconShield size={16} />
-          <span>{t('continueWithGoogle')}</span>
-        </button>
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className={`parry-btn ${mode === 'signin' ? 'parry-btn-tonal' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('signin');
-              setNotice(null);
-            }}
-          >
-            {t('signIn')}
-          </button>
-          <button
-            type="button"
-            disabled={!allowSignups}
-            className={`parry-btn ${mode === 'signup' ? 'parry-btn-tonal' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('signup');
-              setNotice(null);
-            }}
-          >
-            {t('createAccount')}
-          </button>
-        </div>
-
-        {!allowSignups && (
-          <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>{t('errAuthDisabled')}</div>
-        )}
-
-        {notice && (
-          <div
-            role="alert"
-            style={{
-              padding: '10px 12px',
-              borderRadius: 10,
-              fontSize: 13,
-              backgroundColor:
-                notice.kind === 'err' ? 'var(--status-danger-tonal)' : 'var(--status-active-tonal)',
-              color: notice.kind === 'err' ? 'var(--status-danger)' : 'var(--status-active)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <IconAlertCircle size={15} />
-            <span>{notice.text}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <IconUser size={18} />
+            <h1 className="display-tight" style={{ margin: 0, fontSize: 22 }}>
+              {t('accountHub')}
+            </h1>
           </div>
-        )}
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.55 }}>
+            {t('signInModalSub')}
+          </p>
 
-        <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <input
-            type="email"
-            required
-            data-no-track="true"
-            className="parry-input"
-            placeholder={t('emailLabel')}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            data-no-track="true"
-            className="parry-input"
-            placeholder={t('passwordLabel')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={busy || (mode === 'signup' && !allowSignups)}
-            className="parry-btn parry-btn-lg"
-            style={{ borderColor: 'var(--hairline-strong)' }}
+          <motion.button
+            whileHover={{ y: -1, scale: 1.01 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
+            type="button"
+            disabled={busy}
+            className="parry-btn parry-btn-primary parry-btn-lg"
+            data-track-id="portal-google-signin"
+            onClick={() => void handleGoogleSignIn()}
           >
-            <IconLogIn size={15} />
-            <span>{mode === 'signin' ? t('signIn') : t('createAccount')}</span>
-          </button>
-        </form>
-      </div>
+            <IconShield size={16} />
+            <span>{t('continueWithGoogle')}</span>
+          </motion.button>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <motion.button
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
+              type="button"
+              className="parry-btn"
+              style={{
+                position: 'relative',
+                flex: 1,
+                color: mode === 'signin' ? 'var(--accent-text)' : 'var(--ink)',
+                borderColor: mode === 'signin' ? 'transparent' : 'var(--hairline-strong)',
+                backgroundColor: 'transparent',
+              }}
+              onClick={() => {
+                setMode('signin');
+                setNotice(null);
+              }}
+            >
+              {mode === 'signin' && (
+                <motion.span
+                  layoutId="portal-auth-mode-pill"
+                  transition={SPRING_FAST}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    borderRadius: 'inherit',
+                    backgroundColor: 'var(--accent-tonal)',
+                    border: '1px solid var(--accent-border)',
+                  }}
+                />
+              )}
+              <span style={{ position: 'relative', zIndex: 1 }}>{t('signIn')}</span>
+            </motion.button>
+            <motion.button
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
+              type="button"
+              disabled={!allowSignups}
+              className="parry-btn"
+              style={{
+                position: 'relative',
+                flex: 1,
+                color: mode === 'signup' ? 'var(--accent-text)' : 'var(--ink)',
+                borderColor: mode === 'signup' ? 'transparent' : 'var(--hairline-strong)',
+                backgroundColor: 'transparent',
+              }}
+              onClick={() => {
+                setMode('signup');
+                setNotice(null);
+              }}
+            >
+              {mode === 'signup' && (
+                <motion.span
+                  layoutId="portal-auth-mode-pill"
+                  transition={SPRING_FAST}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    borderRadius: 'inherit',
+                    backgroundColor: 'var(--accent-tonal)',
+                    border: '1px solid var(--accent-border)',
+                  }}
+                />
+              )}
+              <span style={{ position: 'relative', zIndex: 1 }}>{t('createAccount')}</span>
+            </motion.button>
+          </div>
+
+          {!allowSignups && (
+            <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>{t('errAuthDisabled')}</div>
+          )}
+
+          <AnimatePresence>
+            {notice && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={SPRING_FAST}
+                role="alert"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  fontSize: 13,
+                  backgroundColor:
+                    notice.kind === 'err' ? 'var(--status-danger-tonal)' : 'var(--status-active-tonal)',
+                  color: notice.kind === 'err' ? 'var(--status-danger)' : 'var(--status-active)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <IconAlertCircle size={15} />
+                <span>{notice.text}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input
+              type="email"
+              required
+              data-no-track="true"
+              className="parry-input"
+              placeholder={t('emailLabel')}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <input
+              type="password"
+              required
+              minLength={6}
+              data-no-track="true"
+              className="parry-input"
+              placeholder={t('passwordLabel')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <motion.button
+              whileHover={{ y: -1, scale: 1.01 }}
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
+              type="submit"
+              disabled={busy || (mode === 'signup' && !allowSignups)}
+              className="parry-btn parry-btn-lg"
+              style={{ borderColor: 'var(--hairline-strong)' }}
+            >
+              <IconLogIn size={15} />
+              <span>{mode === 'signin' ? t('signIn') : t('createAccount')}</span>
+            </motion.button>
+          </form>
+        </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="parry-grid-12 parry-enter" style={{ alignItems: 'start' }}>
+    <motion.div
+      className="parry-grid-12"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+      style={{ alignItems: 'start' }}
+    >
       {/* Left 7 cols: Profile & Canvas Avatar Crop Studio */}
       <section
         className="parry-surface col-span-7"
@@ -968,18 +1039,44 @@ export function PortalPage({
                 ['light', t('themeLight')],
                 ['system', copy.themeAuto],
               ] as Array<[ThemeMode, string]>
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={theme === m}
-                className={`parry-btn ${theme === m ? 'parry-btn-primary' : ''}`}
-                style={{ padding: '0 8px', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis' }}
-                onClick={() => onChangeTheme(m)}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([m, label]) => {
+              const active = theme === m;
+              return (
+                <motion.button
+                  key={m}
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  aria-pressed={active}
+                  className="parry-btn"
+                  style={{
+                    position: 'relative',
+                    padding: '0 8px',
+                    fontSize: 12,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    color: active ? '#fff' : 'var(--ink)',
+                    borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                    backgroundColor: active ? 'transparent' : 'var(--s)',
+                  }}
+                  onClick={() => onChangeTheme(m)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="portal-theme-pill"
+                      transition={SPRING_FAST}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 'inherit',
+                        backgroundColor: 'var(--accent)',
+                      }}
+                    />
+                  )}
+                  <span style={{ position: 'relative', zIndex: 1 }}>{label}</span>
+                </motion.button>
+              );
+            })}
           </div>
         </div>
 
@@ -995,28 +1092,62 @@ export function PortalPage({
                 ['emerald', t('accentEmerald'), '#10B981'],
                 ['crimson', t('accentCrimson'), '#EF4444'],
               ] as Array<[AccentPreset, string, string]>
-            ).map(([a, label, swatch]) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={accent === a}
-                className={`parry-btn ${accent === a ? 'parry-btn-tonal' : ''}`}
-                style={{ justifyContent: 'flex-start', height: 36, padding: '0 10px', fontSize: 12.5 }}
-                onClick={() => onChangeAccent(a)}
-              >
-                <span
+            ).map(([a, label, swatch]) => {
+              const active = accent === a;
+              return (
+                <motion.button
+                  key={a}
+                  whileHover={{ y: -1, scale: 1.01 }}
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
+                  type="button"
+                  aria-pressed={active}
+                  className="parry-btn"
                   style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 9999,
-                    backgroundColor: swatch,
-                    border: '1px solid var(--hairline-strong)',
-                    flexShrink: 0,
+                    position: 'relative',
+                    justifyContent: 'flex-start',
+                    height: 36,
+                    padding: '0 10px',
+                    fontSize: 12.5,
+                    color: active ? 'var(--accent-text)' : 'var(--ink)',
+                    borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                    backgroundColor: 'transparent',
                   }}
-                />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
-              </button>
-            ))}
+                  onClick={() => onChangeAccent(a)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="portal-accent-pill"
+                      transition={SPRING_FAST}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 'inherit',
+                        backgroundColor: 'var(--accent-tonal)',
+                        border: '1px solid var(--accent-border)',
+                      }}
+                    />
+                  )}
+                  <motion.span
+                    animate={{ scale: active ? 1.18 : 1 }}
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'relative',
+                      zIndex: 1,
+                      width: 10,
+                      height: 10,
+                      borderRadius: 9999,
+                      backgroundColor: swatch,
+                      border: '1px solid var(--hairline-strong)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ position: 'relative', zIndex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {label}
+                  </span>
+                </motion.button>
+              );
+            })}
           </div>
         </div>
 
@@ -1162,6 +1293,6 @@ export function PortalPage({
           )}
         </div>
       </aside>
-    </div>
+    </motion.div>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Calendar,
   Globe,
@@ -13,6 +13,9 @@ import {
 import {
   createTranslator,
   formatLocaleNumber,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   type EnforcementPolicy,
   type FocusSchedule,
   type InstalledApp,
@@ -242,7 +245,12 @@ export function RulesView({
   };
 
   return (
-    <div className="parry-grid-12 parry-enter">
+    <motion.div
+      className="parry-grid-12"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_DEFAULT}
+    >
       {/* Left 7 Cols: Rule Groups + Opal Visual App Picker */}
       <section
         className="parry-surface col-span-7"
@@ -258,7 +266,10 @@ export function RulesView({
               {v3('appsPickerSub')}
             </p>
           </div>
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.015 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="button"
             className="parry-btn parry-btn-tonal"
             style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
@@ -266,7 +277,7 @@ export function RulesView({
           >
             <Plus size={14} />
             <span>{v3('newRuleGroup')}</span>
-          </button>
+          </motion.button>
         </div>
 
         {/* Rule Group Pills */}
@@ -274,23 +285,47 @@ export function RulesView({
           {policies.map((p) => {
             const isSel = p.id === active?.id;
             return (
-              <button
+              <motion.button
                 key={p.id}
+                whileTap={TAP_PRESS}
+                transition={SPRING_FAST}
                 type="button"
-                className={`parry-btn ${isSel ? 'parry-btn-primary' : ''}`}
-                style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
+                className="parry-btn"
+                style={{
+                  position: 'relative',
+                  height: 34,
+                  padding: '0 12px',
+                  fontSize: 12.5,
+                  color: isSel ? '#fff' : 'var(--ink)',
+                  borderColor: isSel ? 'transparent' : 'var(--hairline-strong)',
+                  backgroundColor: isSel ? 'transparent' : 'var(--s-low)',
+                }}
                 onClick={() => {
                   setSelectedId(p.id);
                   setNewRuleName(p.name);
                   setSchPolicyId(p.id);
                 }}
               >
-                <ShieldCheck size={14} />
-                <span>{p.name}</span>
-                <span className="tabular" style={{ opacity: 0.78, fontSize: 11 }}>
-                  ({p.blockedProcesses.length})
+                {isSel && (
+                  <motion.span
+                    layoutId="rules-group-pill"
+                    transition={SPRING_FAST}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      backgroundColor: 'var(--accent)',
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={14} />
+                  <span>{p.name}</span>
+                  <span className="tabular" style={{ opacity: 0.78, fontSize: 11 }}>
+                    ({p.blockedProcesses.length})
+                  </span>
                 </span>
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -381,31 +416,66 @@ export function RulesView({
                 style={{ paddingLeft: 36, height: 38 }}
               />
             </div>
-            <button
+            <motion.button
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
               type="button"
               className="parry-btn"
               disabled={scanningApps}
               onClick={onRefreshApps}
               style={{ height: 38, padding: '0 12px', fontSize: 12.5 }}
             >
-              <RefreshCw size={14} />
+              <motion.span
+                animate={scanningApps ? { rotate: 360 } : { rotate: 0 }}
+                transition={
+                  scanningApps
+                    ? { repeat: Infinity, duration: 0.9, ease: 'linear' }
+                    : SPRING_FAST
+                }
+                style={{ display: 'inline-flex' }}
+              >
+                <RefreshCw size={14} />
+              </motion.span>
               <span>{scanningApps ? tr('scanning') : v3('refreshApps')}</span>
-            </button>
+            </motion.button>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {CATEGORIES.map((cat) => {
               const selected = catFilter === cat;
               return (
-                <button
+                <motion.button
                   key={cat}
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
                   type="button"
-                  className={`parry-btn ${selected ? 'parry-btn-tonal' : ''}`}
-                  style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+                  className="parry-btn"
+                  style={{
+                    position: 'relative',
+                    height: 28,
+                    padding: '0 10px',
+                    fontSize: 12,
+                    color: selected ? 'var(--accent-text)' : 'var(--ink-2)',
+                    borderColor: selected ? 'transparent' : 'var(--hairline)',
+                    backgroundColor: 'transparent',
+                  }}
                   onClick={() => setCatFilter(cat)}
                 >
-                  {categoryLabel(cat)}
-                </button>
+                  {selected && (
+                    <motion.span
+                      layoutId="rules-cat-pill"
+                      transition={SPRING_FAST}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 'inherit',
+                        backgroundColor: 'var(--accent-tonal)',
+                        border: '1px solid var(--accent-border)',
+                      }}
+                    />
+                  )}
+                  <span style={{ position: 'relative', zIndex: 1 }}>{categoryLabel(cat)}</span>
+                </motion.button>
               );
             })}
           </div>
@@ -422,112 +492,129 @@ export function RulesView({
             paddingRight: 2,
           }}
         >
-          {filteredApps.length === 0 ? (
-            <div
-              style={{
-                padding: 20,
-                borderRadius: 14,
-                border: '1px dashed var(--hairline-strong)',
-                color: 'var(--ink-2)',
-                fontSize: 13,
-                textAlign: 'center',
-              }}
-            >
-              {v3('noAppsMatch')}
-            </div>
-          ) : (
-            filteredApps.map((app) => {
-              const key = app.exeName.trim().toLowerCase();
-              const isBlocked = blockedSet.has(key);
-              const isPinnedSafe = alwaysAllowedSet.has(key);
+          <AnimatePresence mode="popLayout">
+            {filteredApps.length === 0 ? (
+              <motion.div
+                key="empty-apps"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                transition={SPRING_FAST}
+                style={{
+                  padding: 20,
+                  borderRadius: 14,
+                  border: '1px dashed var(--hairline-strong)',
+                  color: 'var(--ink-2)',
+                  fontSize: 13,
+                  textAlign: 'center',
+                }}
+              >
+                {v3('noAppsMatch')}
+              </motion.div>
+            ) : (
+              filteredApps.map((app) => {
+                const key = app.exeName.trim().toLowerCase();
+                const isBlocked = blockedSet.has(key);
+                const isPinnedSafe = alwaysAllowedSet.has(key);
 
-              return (
-                <div
-                  key={app.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    backgroundColor: isBlocked ? 'var(--accent-tonal)' : 'var(--s-low)',
-                    border: `1px solid ${isBlocked ? 'var(--accent-border)' : 'var(--hairline)'}`,
-                    transition: 'background-color 160ms var(--ease-effect), border-color 160ms var(--ease-effect)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-                    <AppIconTile name={app.name} iconDataUrl={app.iconDataUrl} size={32} />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            fontSize: 13.5,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {app.name}
-                        </span>
-                        {app.isRunning && (
+                return (
+                  <motion.div
+                    key={app.id}
+                    layout
+                    initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    whileHover={{ y: -2, scale: 1.004 }}
+                    transition={SPRING_FAST}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      backgroundColor: isBlocked ? 'var(--accent-tonal)' : 'var(--s-low)',
+                      border: `1px solid ${isBlocked ? 'var(--accent-border)' : 'var(--hairline)'}`,
+                      transition: 'background-color 160ms var(--ease-effect), border-color 160ms var(--ease-effect)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                      <AppIconTile name={app.name} iconDataUrl={app.iconDataUrl} size={32} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontSize: 11,
-                              color: 'var(--status-active)',
-                              flexShrink: 0,
+                              fontWeight: 600,
+                              fontSize: 13.5,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
                             }}
                           >
+                            {app.name}
+                          </span>
+                          {app.isRunning && (
                             <span
                               style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: 9999,
-                                backgroundColor: 'var(--status-active)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                fontSize: 11,
+                                color: 'var(--status-active)',
+                                flexShrink: 0,
                               }}
-                            />
-                            {v3('openNowLabel')}
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                        {categoryLabel(app.category)}
+                            >
+                              <motion.span
+                                animate={{ scale: [1, 1.38, 1], opacity: [0.82, 1, 0.82] }}
+                                transition={{ repeat: Infinity, duration: 2.1, ease: 'easeInOut' }}
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 9999,
+                                  backgroundColor: 'var(--status-active)',
+                                }}
+                              />
+                              {v3('openNowLabel')}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
+                          {categoryLabel(app.category)}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button
-                      type="button"
-                      className={`parry-btn ${isPinnedSafe ? 'parry-badge-active' : ''}`}
-                      style={{ height: 26, padding: '0 8px', fontSize: 11 }}
-                      onClick={() => handleToggleAlwaysAllowed(app)}
-                      title={v3('alwaysAllowedSub')}
-                    >
-                      {isPinnedSafe ? v3('pinnedSafeApp') : v3('pinSafeApp')}
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <motion.button
+                        whileTap={TAP_PRESS}
+                        transition={SPRING_FAST}
+                        type="button"
+                        className={`parry-btn ${isPinnedSafe ? 'parry-badge-active' : ''}`}
+                        style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+                        onClick={() => handleToggleAlwaysAllowed(app)}
+                        title={v3('alwaysAllowedSub')}
+                      >
+                        {isPinnedSafe ? v3('pinnedSafeApp') : v3('pinSafeApp')}
+                      </motion.button>
 
-                    <motion.button
-                      whileTap={{ scale: 0.94 }}
-                      type="button"
-                      role="switch"
-                      aria-checked={isBlocked}
-                      aria-label={`${v3('shieldAction')} ${app.name}`}
-                      data-checked={isBlocked}
-                      className="parry-switch"
-                      onClick={() => handleToggleApp(app)}
-                    >
-                      <span className="parry-switch-thumb" />
-                    </motion.button>
-                  </div>
-                </div>
-              );
-            })
-          )}
+                      <motion.button
+                        whileTap={{ scale: 0.94 }}
+                        type="button"
+                        role="switch"
+                        aria-checked={isBlocked}
+                        aria-label={`${v3('shieldAction')} ${app.name}`}
+                        data-checked={isBlocked}
+                        className="parry-switch"
+                        onClick={() => handleToggleApp(app)}
+                      >
+                        <span className="parry-switch-thumb" />
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                );
+              })
+            )}
+          </AnimatePresence>
         </div>
       </section>
 
@@ -569,41 +656,55 @@ export function RulesView({
             </button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {(active?.blockedTitleKeywords ?? []).map((kw) => (
-              <span key={kw} className="parry-badge parry-badge-accent" style={{ gap: 6 }}>
-                <span>{kw}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveKeyword(kw)}
-                  aria-label={`Remove ${kw}`}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    padding: 0,
-                    fontWeight: 700,
-                    lineHeight: 1,
-                  }}
+            <AnimatePresence mode="popLayout">
+              {(active?.blockedTitleKeywords ?? []).map((kw) => (
+                <motion.span
+                  key={kw}
+                  layout
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  transition={SPRING_FAST}
+                  className="parry-badge parry-badge-accent"
+                  style={{ gap: 6 }}
                 >
-                  ×
-                </button>
-              </span>
-            ))}
-            {['reddit', 'twitch', 'instagram'].map(
-              (preset) =>
-                !(active?.blockedTitleKeywords ?? []).includes(preset) && (
+                  <span>{kw}</span>
                   <button
-                    key={preset}
                     type="button"
-                    className="parry-btn"
-                    style={{ height: 24, padding: '0 9px', fontSize: 11.5 }}
-                    onClick={() => handleAddKeyword(preset)}
+                    onClick={() => handleRemoveKeyword(kw)}
+                    aria-label={`Remove ${kw}`}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      padding: 0,
+                      fontWeight: 700,
+                      lineHeight: 1,
+                    }}
                   >
-                    + {preset}
+                    ×
                   </button>
-                ),
-            )}
+                </motion.span>
+              ))}
+              {['reddit', 'twitch', 'instagram'].map(
+                (preset) =>
+                  !(active?.blockedTitleKeywords ?? []).includes(preset) && (
+                    <motion.button
+                      key={preset}
+                      layout
+                      whileTap={TAP_PRESS}
+                      transition={SPRING_FAST}
+                      type="button"
+                      className="parry-btn"
+                      style={{ height: 24, padding: '0 9px', fontSize: 11.5 }}
+                      onClick={() => handleAddKeyword(preset)}
+                    >
+                      + {preset}
+                    </motion.button>
+                  ),
+              )}
+            </AnimatePresence>
           </div>
         </section>
 
@@ -651,74 +752,93 @@ export function RulesView({
               {dayNames.map((name, idx) => {
                 const picked = schDays.includes(idx);
                 return (
-                  <button
+                  <motion.button
                     key={`${idx}-${name}`}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
                     type="button"
                     className={`parry-btn ${picked ? 'parry-btn-tonal' : ''}`}
                     style={{ height: 28, padding: '0 8px', fontSize: 11.5 }}
                     onClick={() => toggleDay(idx)}
                   >
                     {name}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-            <button type="submit" className="parry-btn parry-btn-primary" style={{ height: 34 }}>
+            <motion.button
+              whileHover={{ y: -1, scale: 1.01 }}
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
+              type="submit"
+              className="parry-btn parry-btn-primary"
+              style={{ height: 34 }}
+            >
               <Plus size={14} />
               <span>{tr('createSchedule')}</span>
-            </button>
+            </motion.button>
           </form>
 
           {schedules.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-              {schedules.map((sch) => (
-                <div
-                  key={sch.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    backgroundColor: 'var(--s)',
-                    border: '1px solid var(--hairline)',
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>{sch.label}</div>
-                    <div className="tabular" style={{ fontSize: 11, color: 'var(--ink-2)' }}>
-                      {sch.startTime} · {formatLocaleNumber(locale, sch.durationMin, 0)}
-                      {dx('minUnit')} · {sch.days.map((d) => dayNames[d] ?? '').join(' ')}
+              <AnimatePresence mode="popLayout">
+                {schedules.map((sch) => (
+                  <motion.div
+                    key={sch.id}
+                    layout
+                    initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={SPRING_FAST}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      backgroundColor: 'var(--s)',
+                      border: '1px solid var(--hairline)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{sch.label}</div>
+                      <div className="tabular" style={{ fontSize: 11, color: 'var(--ink-2)' }}>
+                        {sch.startTime} · {formatLocaleNumber(locale, sch.durationMin, 0)}
+                        {dx('minUnit')} · {sch.days.map((d) => dayNames[d] ?? '').join(' ')}
+                      </div>
                     </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={sch.enabled}
-                      data-checked={sch.enabled}
-                      className="parry-switch"
-                      onClick={() =>
-                        onSaveSchedules(
-                          schedules.map((s) => (s.id === sch.id ? { ...s, enabled: !s.enabled } : s)),
-                        )
-                      }
-                    >
-                      <span className="parry-switch-thumb" />
-                    </button>
-                    <button
-                      type="button"
-                      className="parry-btn parry-btn-ghost"
-                      style={{ width: 28, height: 28, padding: 0, color: 'var(--status-danger)' }}
-                      onClick={() => onSaveSchedules(schedules.filter((s) => s.id !== sch.id))}
-                      aria-label={dx('deleteScheduleLabel')}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <motion.button
+                        whileTap={{ scale: 0.94 }}
+                        type="button"
+                        role="switch"
+                        aria-checked={sch.enabled}
+                        data-checked={sch.enabled}
+                        className="parry-switch"
+                        onClick={() =>
+                          onSaveSchedules(
+                            schedules.map((s) => (s.id === sch.id ? { ...s, enabled: !s.enabled } : s)),
+                          )
+                        }
+                      >
+                        <span className="parry-switch-thumb" />
+                      </motion.button>
+                      <motion.button
+                        whileTap={TAP_PRESS}
+                        transition={SPRING_FAST}
+                        type="button"
+                        className="parry-btn parry-btn-ghost"
+                        style={{ width: 28, height: 28, padding: 0, color: 'var(--status-danger)' }}
+                        onClick={() => onSaveSchedules(schedules.filter((s) => s.id !== sch.id))}
+                        aria-label={dx('deleteScheduleLabel')}
+                      >
+                        <Trash2 size={13} />
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
           )}
         </section>
@@ -741,6 +861,6 @@ export function RulesView({
           </div>
         </section>
       </aside>
-    </div>
+    </motion.div>
   );
 }

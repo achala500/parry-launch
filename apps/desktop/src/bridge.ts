@@ -12,7 +12,26 @@ import type {
   ScreenTimeSummary,
 } from '@parry/shared';
 
-export const DESKTOP_APP_VERSION = '0.3.0';
+export const DESKTOP_APP_VERSION = '0.4.0';
+
+export function compareSemverStrings(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+export interface UpdateProgressEvent {
+  phase: 'downloading' | 'verifying' | 'installing';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+}
 
 export interface CapsuleStatePayload {
   active: boolean;
@@ -671,18 +690,38 @@ export async function openExternalInstallerUrl(url: string): Promise<void> {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+export async function listenUpdateProgress(
+  handler: (payload: UpdateProgressEvent) => void,
+): Promise<UnlistenFn | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await listen<UpdateProgressEvent>('parry://update-progress', (ev) => {
+      handler(ev.payload);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function checkForNativeUpdate(): Promise<UpdateInfo | null> {
   if (!isNativeShell()) return null;
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     const { relaunch } = await import('@tauri-apps/plugin-process');
     const update = await check();
-    if (!update) return null;
+    if (!update || compareSemverStrings(update.version, DESKTOP_APP_VERSION) <= 0) {
+      return null;
+    }
     return {
       available: true,
       version: update.version,
       notes: update.body || 'Calm focus, Shield Overlay, and Screen Time improvements.',
       install: async (onProgress) => {
+        try {
+          await invoke('prepare_for_update_restart');
+        } catch {
+          // ignore
+        }
         let downloaded = 0;
         let total = 0;
         await update.downloadAndInstall((event) => {
@@ -702,5 +741,54 @@ export async function checkForNativeUpdate(): Promise<UpdateInfo | null> {
     };
   } catch {
     return null;
+  }
+}
+
+export async function installUpdateResilient(params: {
+  version: string;
+  nativeUpdate: UpdateInfo | null;
+  onProgress: (pct: number, phase: UpdateProgressEvent['phase']) => void;
+}): Promise<void> {
+  const { version, nativeUpdate, onProgress } = params;
+  await setDeepFocusLock(false);
+
+  if (!isNativeShell()) {
+    onProgress(15, 'downloading');
+    await new Promise((r) => window.setTimeout(r, 220));
+    onProgress(65, 'downloading');
+    await new Promise((r) => window.setTimeout(r, 220));
+    onProgress(95, 'verifying');
+    await new Promise((r) => window.setTimeout(r, 180));
+    onProgress(100, 'installing');
+    await openExternalInstallerUrl(
+      `https://github.com/achala500/parry-launch/releases/download/v${version}/PARRY_${version}_x64-setup.exe`,
+    );
+    return;
+  }
+
+  try {
+    await invoke('prepare_for_update_restart');
+  } catch {
+    // ignore
+  }
+
+  if (nativeUpdate && compareSemverStrings(nativeUpdate.version, DESKTOP_APP_VERSION) > 0) {
+    try {
+      await nativeUpdate.install((pct) => {
+        onProgress(pct, pct >= 100 ? 'installing' : pct >= 96 ? 'verifying' : 'downloading');
+      });
+      return;
+    } catch {
+      // Fallback to verified SHA-256 direct NSIS download & silent restart below
+    }
+  }
+
+  const unlisten = await listenUpdateProgress((ev) => {
+    onProgress(ev.percent, ev.phase);
+  });
+  try {
+    await invoke('download_and_install_update', { version, url: null });
+  } finally {
+    unlisten?.();
   }
 }

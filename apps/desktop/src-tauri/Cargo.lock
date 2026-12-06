@@ -2838,13 +2838,17 @@ dependencies = [
 
 [[package]]
 name = "parry-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
+ "futures-util",
  "image",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tauri",
  "tauri-build",

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   LogIn,
@@ -18,8 +18,12 @@ import {
   CookiePreferencesModal,
   DEFAULT_RUNTIME_CONFIG,
   LanguageSwitcher,
+  PAGE_VARIANTS,
   ParryAnalyticsEngine,
   ParryMark,
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  TAP_PRESS,
   TOS_VERSION,
   applyAppearanceToDom,
   createTranslator,
@@ -778,14 +782,27 @@ export function App() {
         }}
       >
         <div data-tauri-drag-region style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ color: 'var(--accent)', display: 'flex' }}>
+          <motion.span
+            animate={{ rotate: activeSession ? [0, 4, -4, 0] : 0 }}
+            transition={{ repeat: activeSession ? Infinity : 0, duration: 4.5, ease: 'easeInOut' }}
+            style={{ color: 'var(--accent)', display: 'flex' }}
+          >
             <ParryMark size={18} />
-          </span>
+          </motion.span>
           <span data-tauri-drag-region style={{ fontWeight: 700, letterSpacing: '0.1em', fontSize: 12.5 }}>
             {t('brand')}
           </span>
           <span className="parry-badge tabular" style={{ height: 22, fontSize: 11 }}>
-            <span
+            <motion.span
+              animate={{
+                scale: [1, 1.4, 1],
+                opacity: [0.78, 1, 0.78],
+              }}
+              transition={{
+                repeat: Infinity,
+                duration: activeSession ? 1.6 : 2.8,
+                ease: 'easeInOut',
+              }}
               style={{
                 width: 6,
                 height: 6,
@@ -815,7 +832,10 @@ export function App() {
               style={{ width: 80, height: 28, borderRadius: 9999, backgroundColor: 'var(--s-high)', opacity: 0.6 }}
             />
           ) : !user ? (
-            <button
+            <motion.button
+              whileHover={{ y: -1, scale: 1.02 }}
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
               type="button"
               className="parry-btn parry-btn-tonal"
               onClick={() => setAccountOpen(true)}
@@ -823,9 +843,12 @@ export function App() {
             >
               <LogIn size={13} />
               <span>{t('signIn')}</span>
-            </button>
+            </motion.button>
           ) : (
-            <button
+            <motion.button
+              whileHover={{ y: -1 }}
+              whileTap={TAP_PRESS}
+              transition={SPRING_FAST}
               type="button"
               className="parry-btn parry-btn-ghost"
               onClick={() => setAccountOpen(true)}
@@ -843,10 +866,12 @@ export function App() {
               <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {resolvedName}
               </span>
-            </button>
+            </motion.button>
           )}
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING_FAST}
             type="button"
             aria-label={t('minimizeLabel')}
             className="parry-btn parry-btn-ghost"
@@ -854,8 +879,10 @@ export function App() {
             onClick={() => void minimizeMainWindow()}
           >
             <Minus size={13} />
-          </button>
-          <button
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING_FAST}
             type="button"
             aria-label={t('maximizeLabel')}
             className="parry-btn parry-btn-ghost"
@@ -863,8 +890,10 @@ export function App() {
             onClick={() => void toggleMaximizeMainWindow()}
           >
             <Square size={12} />
-          </button>
-          <button
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING_FAST}
             type="button"
             aria-label={t('closeLabel')}
             className="parry-btn parry-btn-ghost"
@@ -872,7 +901,7 @@ export function App() {
             onClick={() => void closeMainWindow()}
           >
             <X size={13} />
-          </button>
+          </motion.button>
         </div>
       </div>
 
@@ -937,189 +966,236 @@ export function App() {
 
       {/* Main Workspace Canvas */}
       <main style={{ flex: 1, maxWidth: 1140, width: '100%', margin: '0 auto', padding: '24px 32px 36px' }}>
-        {tab === 'focus' && (
-          <FocusWorkspace
-            policies={policies}
-            activeSession={activeSession}
-            locale={locale}
-            t={t}
-            onStartSession={handleStartSession}
-            onTogglePause={() =>
-              setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))
-            }
-            onTakeBreak={(minutes) => {
-              void snoozeShieldEnforcement(minutes);
-              setActiveSession((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      paused: true,
-                      breaksTaken: prev.breaksTaken + 1,
-                      nextCooldownMin: Math.min(30, prev.nextCooldownMin + 15),
-                    }
-                  : null,
-              );
-              void sendDesktopNotification(
-                t('brand'),
-                `${dx('breakStartedLabel')} (${formatLocaleNumber(locale, minutes, 0)}${dx('minUnit')})`,
-              );
-            }}
-            onEndSession={handleEndSession}
-            onDetachCapsule={() => {
-              if (!activeSession) return;
-              void detachNativeCapsule({
-                active: true,
-                title: activeSession.title,
-                remainingSec: activeSession.remainingSec,
-                paused: activeSession.paused,
-              });
-            }}
-            onTriggerIntervention={(targetProcess) => {
-              const matchedApp = installedApps.find(
-                (a) => a.exeName.toLowerCase() === targetProcess.toLowerCase(),
-              );
-              setActiveSession((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      interventionTarget: {
-                        appId: matchedApp?.id || targetProcess.toLowerCase(),
-                        appName: matchedApp?.name || targetProcess.replace(/\.exe$/i, ''),
-                        exeName: matchedApp?.exeName || targetProcess,
-                        iconDataUrl: matchedApp?.iconDataUrl ?? null,
-                        windowTitle: '',
-                        difficulty: prev.difficulty,
-                        remainingSec: prev.remainingSec,
-                        nextCooldownMin: prev.nextCooldownMin,
-                        timestamp: new Date().toISOString(),
-                      },
-                      interceptionsBlocked: prev.interceptionsBlocked + 1,
-                    }
-                  : null,
-              );
-            }}
-            onResolveIntervention={(action, mins) => {
-              if (action === 'emergency') {
-                handleEndSession(false, true);
-                return;
-              }
-              if (action === 'break') {
-                void snoozeShieldEnforcement(mins ?? 5);
-              } else {
-                void dismissShieldOverlay();
-              }
-              setActiveSession((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      interventionTarget: null,
-                      breaksTaken: action === 'break' ? prev.breaksTaken + 1 : prev.breaksTaken,
-                      nextCooldownMin:
-                        action === 'break'
-                          ? Math.min(30, prev.nextCooldownMin + 15)
-                          : prev.nextCooldownMin,
-                      paused: action === 'break' ? true : prev.paused,
-                    }
-                  : null,
-              );
-            }}
-          />
-        )}
+        <AnimatePresence mode="wait">
+          {tab === 'focus' && (
+            <motion.div
+              key="focus"
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={SPRING_DEFAULT}
+            >
+              <FocusWorkspace
+                policies={policies}
+                activeSession={activeSession}
+                locale={locale}
+                t={t}
+                onStartSession={handleStartSession}
+                onTogglePause={() =>
+                  setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))
+                }
+                onTakeBreak={(minutes) => {
+                  void snoozeShieldEnforcement(minutes);
+                  setActiveSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          paused: true,
+                          breaksTaken: prev.breaksTaken + 1,
+                          nextCooldownMin: Math.min(30, prev.nextCooldownMin + 15),
+                        }
+                      : null,
+                  );
+                  void sendDesktopNotification(
+                    t('brand'),
+                    `${dx('breakStartedLabel')} (${formatLocaleNumber(locale, minutes, 0)}${dx('minUnit')})`,
+                  );
+                }}
+                onEndSession={handleEndSession}
+                onDetachCapsule={() => {
+                  if (!activeSession) return;
+                  void detachNativeCapsule({
+                    active: true,
+                    title: activeSession.title,
+                    remainingSec: activeSession.remainingSec,
+                    paused: activeSession.paused,
+                  });
+                }}
+                onTriggerIntervention={(targetProcess) => {
+                  const matchedApp = installedApps.find(
+                    (a) => a.exeName.toLowerCase() === targetProcess.toLowerCase(),
+                  );
+                  setActiveSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          interventionTarget: {
+                            appId: matchedApp?.id || targetProcess.toLowerCase(),
+                            appName: matchedApp?.name || targetProcess.replace(/\.exe$/i, ''),
+                            exeName: matchedApp?.exeName || targetProcess,
+                            iconDataUrl: matchedApp?.iconDataUrl ?? null,
+                            windowTitle: '',
+                            difficulty: prev.difficulty,
+                            remainingSec: prev.remainingSec,
+                            nextCooldownMin: prev.nextCooldownMin,
+                            timestamp: new Date().toISOString(),
+                          },
+                          interceptionsBlocked: prev.interceptionsBlocked + 1,
+                        }
+                      : null,
+                  );
+                }}
+                onResolveIntervention={(action, mins) => {
+                  if (action === 'emergency') {
+                    handleEndSession(false, true);
+                    return;
+                  }
+                  if (action === 'break') {
+                    void snoozeShieldEnforcement(mins ?? 5);
+                  } else {
+                    void dismissShieldOverlay();
+                  }
+                  setActiveSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          interventionTarget: null,
+                          breaksTaken: action === 'break' ? prev.breaksTaken + 1 : prev.breaksTaken,
+                          nextCooldownMin:
+                            action === 'break'
+                              ? Math.min(30, prev.nextCooldownMin + 15)
+                              : prev.nextCooldownMin,
+                          paused: action === 'break' ? true : prev.paused,
+                        }
+                      : null,
+                  );
+                }}
+              />
+            </motion.div>
+          )}
 
-        {tab === 'rules' && (
-          <RulesView
-            policies={policies}
-            schedules={schedules}
-            apps={installedApps}
-            scanningApps={scanningApps}
-            locale={locale}
-            t={t}
-            onSavePolicy={handleSavePolicy}
-            onDeletePolicy={handleDeletePolicy}
-            onSaveSchedules={(next) => {
-              setSchedules(next);
-              saveSchedules(next);
-              syncQueue.enqueue('schedules', next, user?.uid ?? null, syncEnabled);
-            }}
-            onRefreshApps={() => void handleRefreshApps()}
-          />
-        )}
+          {tab === 'rules' && (
+            <motion.div
+              key="rules"
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={SPRING_DEFAULT}
+            >
+              <RulesView
+                policies={policies}
+                schedules={schedules}
+                apps={installedApps}
+                scanningApps={scanningApps}
+                locale={locale}
+                t={t}
+                onSavePolicy={handleSavePolicy}
+                onDeletePolicy={handleDeletePolicy}
+                onSaveSchedules={(next) => {
+                  setSchedules(next);
+                  saveSchedules(next);
+                  syncQueue.enqueue('schedules', next, user?.uid ?? null, syncEnabled);
+                }}
+                onRefreshApps={() => void handleRefreshApps()}
+              />
+            </motion.div>
+          )}
 
-        {tab === 'insights' && (
-          <InsightsView
-            locale={locale}
-            activePolicy={activeSession?.policy ?? policies[0] ?? null}
-            sessions={sessions}
-            t={t}
-            onToggleShieldApp={(exeName) => handleToggleShieldAppFromInsights(exeName)}
-          />
-        )}
+          {tab === 'insights' && (
+            <motion.div
+              key="insights"
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={SPRING_DEFAULT}
+            >
+              <InsightsView
+                locale={locale}
+                activePolicy={activeSession?.policy ?? policies[0] ?? null}
+                sessions={sessions}
+                t={t}
+                onToggleShieldApp={(exeName) => handleToggleShieldAppFromInsights(exeName)}
+              />
+            </motion.div>
+          )}
 
-        {tab === 'support' && (
-          <SupportView
-            user={user}
-            sessions={sessions}
-            policies={policies}
-            schedules={schedules}
-            plan={plan}
-            locale={locale}
-            theme={theme}
-            accent={accent}
-            syncEnabled={syncEnabled}
-            syncState={syncState}
-            t={t}
-          />
-        )}
+          {tab === 'support' && (
+            <motion.div
+              key="support"
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={SPRING_DEFAULT}
+            >
+              <SupportView
+                user={user}
+                sessions={sessions}
+                policies={policies}
+                schedules={schedules}
+                plan={plan}
+                locale={locale}
+                theme={theme}
+                accent={accent}
+                syncEnabled={syncEnabled}
+                syncState={syncState}
+                t={t}
+              />
+            </motion.div>
+          )}
 
-        {tab === 'settings' && (
-          <SettingsView
-            theme={theme}
-            accent={accent}
-            locale={locale}
-            defaultDifficulty={defaultDifficulty}
-            analyticsConsent={consentState === true}
-            launchAtStartup={launchAtStartup}
-            soundEnabled={soundEnabled}
-            tosAcceptedAt={tosAcceptedAt}
-            diagnosticsFallback={{
-              shieldEnforcing: Boolean(activeSession && !activeSession.paused),
-              blockedAppsCount: (activeSession?.policy ?? policies[0])?.blockedProcesses.length ?? 0,
-              blockedKeywordsCount: (activeSession?.policy ?? policies[0])?.blockedTitleKeywords?.length ?? 0,
-              alwaysAllowedCount: (activeSession?.policy ?? policies[0])?.alwaysAllowedExes?.length ?? 0,
-              schedulesEnabledCount: schedules.filter((s) => s.enabled).length,
-            }}
-            t={t}
-            onChangeTheme={setTheme}
-            onChangeAccent={setAccent}
-            onChangeLocale={setLocale}
-            onChangeDefaultDifficulty={setDefaultDifficulty}
-            onToggleAnalytics={(allowed) => {
-              applyConsentChoice({
-                preferences: cookiePrefs.preferences,
-                analytics: allowed,
-              });
-            }}
-            onToggleStartup={(next) => {
-              setStartupState(next);
-              localStorage.setItem('parry_launch_startup', String(next));
-              void setLaunchAtStartup(next);
-            }}
-            onToggleSound={(next) => {
-              setSoundEnabled(next);
-              localStorage.setItem('parry_sound_enabled', String(next));
-            }}
-            onCheckUpdates={async () => {
-              const upd = await checkForNativeUpdate();
-              if (upd) {
-                setNativeUpdate(upd);
-                return `${t('updateAvailable')} · v${upd.version}`;
-              }
-              return t('upToDate');
-            }}
-            onOpenAccount={() => setAccountOpen(true)}
-            onOpenTerms={() => setTermsReviewOpen(true)}
-          />
-        )}
+          {tab === 'settings' && (
+            <motion.div
+              key="settings"
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={SPRING_DEFAULT}
+            >
+              <SettingsView
+                theme={theme}
+                accent={accent}
+                locale={locale}
+                defaultDifficulty={defaultDifficulty}
+                analyticsConsent={consentState === true}
+                launchAtStartup={launchAtStartup}
+                soundEnabled={soundEnabled}
+                tosAcceptedAt={tosAcceptedAt}
+                diagnosticsFallback={{
+                  shieldEnforcing: Boolean(activeSession && !activeSession.paused),
+                  blockedAppsCount: (activeSession?.policy ?? policies[0])?.blockedProcesses.length ?? 0,
+                  blockedKeywordsCount: (activeSession?.policy ?? policies[0])?.blockedTitleKeywords?.length ?? 0,
+                  alwaysAllowedCount: (activeSession?.policy ?? policies[0])?.alwaysAllowedExes?.length ?? 0,
+                  schedulesEnabledCount: schedules.filter((s) => s.enabled).length,
+                }}
+                t={t}
+                onChangeTheme={setTheme}
+                onChangeAccent={setAccent}
+                onChangeLocale={setLocale}
+                onChangeDefaultDifficulty={setDefaultDifficulty}
+                onToggleAnalytics={(allowed) => {
+                  applyConsentChoice({
+                    preferences: cookiePrefs.preferences,
+                    analytics: allowed,
+                  });
+                }}
+                onToggleStartup={(next) => {
+                  setStartupState(next);
+                  localStorage.setItem('parry_launch_startup', String(next));
+                  void setLaunchAtStartup(next);
+                }}
+                onToggleSound={(next) => {
+                  setSoundEnabled(next);
+                  localStorage.setItem('parry_sound_enabled', String(next));
+                }}
+                onCheckUpdates={async () => {
+                  const upd = await checkForNativeUpdate();
+                  if (upd) {
+                    setNativeUpdate(upd);
+                    return `${t('updateAvailable')} · v${upd.version}`;
+                  }
+                  return t('upToDate');
+                }}
+                onOpenAccount={() => setAccountOpen(true)}
+                onOpenTerms={() => setTermsReviewOpen(true)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       <AccountPanel

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PARRY",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "app.parry.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -89,11 +89,14 @@
     },
     "updater": {
       "active": true,
+      "windows": {
+        "installMode": "passive"
+      },
       "endpoints": [
         "https://parry-focus.web.app/downloads/latest.json",
         "https://github.com/achala500/parry-launch/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQwo="
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFMkNBODUxQUVBNzA4MUIKUldRYkNLZXVVYWdzdnBlWHVqQ2JuUkN1NGVleXhFbnpmUnd3N1FnWStCeG9YemJoUEorRkJlUFkK"
     }
   }
 }

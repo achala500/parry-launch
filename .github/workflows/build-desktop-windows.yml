@@ -50,6 +50,8 @@ jobs:
           AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $targets = @()
           $exe = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/parry-desktop.exe" -ErrorAction SilentlyContinue
@@ -59,6 +61,7 @@ jobs:
             if ($item) { $targets += $item.FullName }
           }
 
+          $signedAuthenticode = $false
           if ($env:WINDOWS_CERTIFICATE_BASE64 -and $env:WINDOWS_CERTIFICATE_PASSWORD) {
             Write-Host "Signing Windows artifacts using OV PFX certificate (SHA-256 + RFC-3161 DigiCert timestamp)..."
             $pfxPath = Join-Path $env:RUNNER_TEMP "parry-signing.pfx"
@@ -69,6 +72,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "signtool failed for $file" }
             }
             Remove-Item -Force $pfxPath -ErrorAction SilentlyContinue
+            $signedAuthenticode = $true
           }
           elseif ($env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_SECRET -and $env:AZURE_TENANT_ID -and $env:AZURE_SIGNING_ENDPOINT -and $env:AZURE_SIGNING_ACCOUNT -and $env:AZURE_SIGNING_PROFILE) {
             Write-Host "Signing Windows artifacts using Azure Artifact Signing (SHA-256 + RFC-3161 Microsoft timestamp)..."
@@ -84,15 +88,25 @@ jobs:
                 --trusted-signing-certificate-profile $env:AZURE_SIGNING_PROFILE
               if ($LASTEXITCODE -ne 0) { throw "Azure Artifact Signing failed for $file" }
             }
+            $signedAuthenticode = $true
           }
           else {
             Write-Host "::warning::Authenticode signing secrets (OV PFX or Azure Artifact Signing) are not configured yet. Building unsigned installers cleanly — see docs/WINDOWS-SIGNING-AND-STORE-GUIDE.md."
           }
 
-      - name: Generate SHA256SUMS.txt and Private-Repo-Safe OTA latest.json
+          if ($signedAuthenticode -and $env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Host "Re-signing Tauri updater .sig files after Authenticode..."
+            foreach ($bundle in @($msi) + @($nsis)) {
+              if ($bundle) {
+                npx --workspace=@parry/desktop tauri signer sign $bundle.FullName
+              }
+            }
+          }
+
+      - name: Generate SHA256SUMS.txt and Multi-Target Signed OTA latest.json
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.3.0" }
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.4.0" }
           $ver = $tag.TrimStart('v')
           $outDir = "release-artifacts"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -105,23 +119,41 @@ jobs:
             if ($f) { Copy-Item $f.FullName -Destination $outDir }
           }
 
-          $nsisFile = Get-ChildItem -Path "$outDir/*-setup.exe" | Select-Object -First 1
-          $sigFile = Get-ChildItem -Path "$outDir/*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
-          $sigContent = if ($sigFile) { (Get-Content $sigFile.FullName -Raw).Trim() } else { "" }
+          $msiFile = Get-ChildItem -Path "$outDir/*.msi" | Select-Object -First 1
+          $msiSigFile = Get-ChildItem -Path "$outDir/*.msi.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $msiSig = if ($msiSigFile) { (Get-Content $msiSigFile.FullName -Raw).Trim() } else { "" }
 
-          $releaseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($nsisFile.Name)"
-          $manifest = @{
-            version = $ver
-            notes = "PARRY $tag for Windows - real app picker with native icons, non-destructive shield overlay, automatic Screen Time insights, and emergency safety override."
-            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = @{
-              "windows-x86_64" = @{
-                signature = $sigContent
-                url = $releaseUrl
-              }
+          $nsisFile = Get-ChildItem -Path "$outDir/*-setup.exe" | Select-Object -First 1
+          $nsisSigFile = Get-ChildItem -Path "$outDir/*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $nsisSig = if ($nsisSigFile) { (Get-Content $nsisSigFile.FullName -Raw).Trim() } else { "" }
+
+          $nsisUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($nsisFile.Name)"
+          $msiUrl = if ($msiFile) { "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($msiFile.Name)" } else { $nsisUrl }
+
+          $platforms = @{
+            "windows-x86_64" = @{
+              signature = $nsisSig
+              url = $nsisUrl
+            }
+            "windows-x86_64-nsis" = @{
+              signature = $nsisSig
+              url = $nsisUrl
             }
           }
-          $manifest | ConvertTo-Json -Depth 5 | Out-File -FilePath "$outDir/latest.json" -Encoding utf8
+          if ($msiFile -and $msiSig) {
+            $platforms["windows-x86_64-msi"] = @{
+              signature = $msiSig
+              url = $msiUrl
+            }
+          }
+
+          $manifest = @{
+            version = $ver
+            notes = "PARRY $tag for Windows - verified signed auto-updater with automatic restart-and-install and GPU spring animations."
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = $platforms
+          }
+          $manifest | ConvertTo-Json -Depth 6 | Out-File -FilePath "$outDir/latest.json" -Encoding utf8
 
           Get-ChildItem -Path $outDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
             $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
@@ -133,13 +165,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.3.0" }
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.4.0" }
           $files = (Get-ChildItem -Path "release-artifacts" -File).FullName
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "PARRY $tag" --notes "PARRY $tag for Windows - includes the Windows installers, browser extension package, build guide, source files, and verification checksums."
+            gh release create $tag @files --title "PARRY $tag" --notes "PARRY $tag for Windows - includes signed MSI/NSIS auto-updater packages, extension bundle, build kit, source archive, and SHA-256 checksums."
           }
 
       - name: Sync latest.json & SHA256SUMS.txt to Firebase Hosting

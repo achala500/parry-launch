@@ -1,6 +1,12 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  SPRING_DEFAULT,
+  SPRING_FAST,
+  STAGGER_CONTAINER,
+  STAGGER_ITEM,
+  TAP_PRESS,
   IconAlertCircle,
   IconBug,
   IconCheck,
@@ -192,7 +198,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
   const [priority, setPriority] = useState<FeedbackPriority>(
     initialDraft?.priority || 'normal',
   );
-  const [appVersion, setAppVersion] = useState(initialDraft?.appVersion || '0.3.0');
+  const [appVersion, setAppVersion] = useState(initialDraft?.appVersion || '0.4.0');
   const [subject, setSubject] = useState(initialDraft?.subject || '');
   const [message, setMessage] = useState(initialDraft?.message || '');
 
@@ -264,7 +270,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
         category,
         platform,
         priority,
-        appVersion: appVersion.trim() || '0.3.0',
+        appVersion: appVersion.trim() || '0.4.0',
         subject: subject.trim(),
         message: message.trim().slice(0, 4000),
         source: 'web',
@@ -298,7 +304,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
 
   const handleCopyReport = async () => {
     const reportText = [
-      `PARRY Support Note (v${appVersion || '0.3.0'})`,
+      `PARRY Support Note (v${appVersion || '0.4.0'})`,
       `Email: ${email.trim()}`,
       `Platform: ${platform}`,
       `Topic: ${category}`,
@@ -456,21 +462,38 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
               {platforms.map((p) => {
                 const active = platform === p.id;
                 return (
-                  <button
+                  <motion.button
                     key={p.id}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
                     type="button"
                     aria-pressed={active}
-                    className={`parry-btn ${active ? 'parry-btn-primary' : ''}`}
+                    className="parry-btn"
                     style={{
+                      position: 'relative',
                       height: 36,
                       padding: '0 14px',
                       fontSize: 13,
+                      color: active ? '#fff' : 'var(--ink)',
                       borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                      backgroundColor: active ? 'transparent' : 'var(--s-low)',
                     }}
                     onClick={() => setPlatform(p.id)}
                   >
-                    {p.label}
-                  </button>
+                    {active && (
+                      <motion.span
+                        layoutId="web-support-platform-pill"
+                        transition={SPRING_FAST}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: 'inherit',
+                          backgroundColor: 'var(--accent)',
+                        }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1 }}>{p.label}</span>
+                  </motion.button>
                 );
               })}
             </div>
@@ -484,22 +507,41 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
               {categories.map((c) => {
                 const active = category === c.id;
                 return (
-                  <button
+                  <motion.button
                     key={c.id}
+                    whileTap={TAP_PRESS}
+                    transition={SPRING_FAST}
                     type="button"
                     aria-pressed={active}
-                    className={`parry-btn ${active ? 'parry-btn-primary' : ''}`}
+                    className="parry-btn"
                     style={{
+                      position: 'relative',
                       height: 36,
                       padding: '0 14px',
                       fontSize: 13,
+                      color: active ? '#fff' : 'var(--ink)',
                       borderColor: active ? 'transparent' : 'var(--hairline-strong)',
+                      backgroundColor: active ? 'transparent' : 'var(--s-low)',
                     }}
                     onClick={() => setCategory(c.id)}
                   >
-                    {c.icon}
-                    <span>{c.label}</span>
-                  </button>
+                    {active && (
+                      <motion.span
+                        layoutId="web-support-category-pill"
+                        transition={SPRING_FAST}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: 'inherit',
+                          backgroundColor: 'var(--accent)',
+                        }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      {c.icon}
+                      <span>{c.label}</span>
+                    </span>
+                  </motion.button>
                 );
               })}
             </div>
@@ -537,7 +579,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
                 type="text"
                 data-no-track="true"
                 className="parry-input tabular"
-                placeholder="0.2.0"
+                placeholder="0.4.0"
                 value={appVersion}
                 onChange={(e) => setAppVersion(e.target.value)}
               />
@@ -596,14 +638,17 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
             />
           </div>
 
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.01 }}
+            whileTap={TAP_PRESS}
+            transition={SPRING_FAST}
             type="submit"
             disabled={busy}
             className="parry-btn parry-btn-primary parry-btn-lg"
             data-track-id="support-submit"
           >
             {t('submitTicket')}
-          </button>
+          </motion.button>
         </form>
       </section>
 
@@ -617,7 +662,10 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
           alignSelf: 'start',
         }}
       >
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING_DEFAULT}
           className="parry-surface-low"
           style={{
             padding: 24,
@@ -645,9 +693,12 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
             <li>{t('supportGuide2')}</li>
             <li>{t('supportGuide3')}</li>
           </ul>
-        </div>
+        </motion.div>
 
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...SPRING_DEFAULT, delay: 0.05 }}
           className="parry-surface-low"
           style={{
             padding: 24,
@@ -666,7 +717,9 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
                 {copy.signInHint}
               </p>
               {onOpenAuth && (
-                <button
+                <motion.button
+                  whileTap={TAP_PRESS}
+                  transition={SPRING_FAST}
                   type="button"
                   className="parry-btn parry-btn-tonal"
                   onClick={onOpenAuth}
@@ -674,7 +727,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
                 >
                   <IconLogIn size={14} />
                   <span>{t('signIn')}</span>
-                </button>
+                </motion.button>
               )}
             </div>
           ) : myTickets.length === 0 ? (
@@ -682,57 +735,68 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
               {copy.noMessages}
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {myTickets.map((tk) => (
-                <div
-                  key={tk.id}
-                  className="parry-surface"
-                  style={{
-                    padding: 14,
-                    borderRadius: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <div
+            <motion.div
+              variants={STAGGER_CONTAINER}
+              initial="initial"
+              animate="animate"
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <AnimatePresence mode="popLayout">
+                {myTickets.map((tk) => (
+                  <motion.div
+                    key={tk.id}
+                    layout
+                    variants={STAGGER_ITEM}
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_FAST}
+                    className="parry-surface"
                     style={{
+                      padding: 14,
+                      borderRadius: 14,
                       display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
+                      flexDirection: 'column',
+                      gap: 6,
                     }}
                   >
-                    <strong style={{ fontSize: 13.5 }}>{tk.subject}</strong>
-                    <span
-                      className={`parry-badge ${
-                        tk.status === 'resolved' ? 'parry-badge-active' : 'parry-badge-accent'
-                      }`}
-                    >
-                      {statusLabel(tk.status)}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>
-                    {tk.platform} · {tk.category} · v{tk.appVersion || '0.2.0'}
-                  </div>
-                  {tk.adminNote && (
                     <div
                       style={{
-                        fontSize: 12.5,
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        backgroundColor: 'var(--s-low)',
-                        color: 'var(--ink)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
                       }}
                     >
-                      {copy.teamReply}: {tk.adminNote}
+                      <strong style={{ fontSize: 13.5 }}>{tk.subject}</strong>
+                      <span
+                        className={`parry-badge ${
+                          tk.status === 'resolved' ? 'parry-badge-active' : 'parry-badge-accent'
+                        }`}
+                      >
+                        {statusLabel(tk.status)}
+                      </span>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>
+                      {tk.platform} · {tk.category} · v{tk.appVersion || '0.4.0'}
+                    </div>
+                    {tk.adminNote && (
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          backgroundColor: 'var(--s-low)',
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        {copy.teamReply}: {tk.adminNote}
+                      </div>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
           )}
-        </div>
+        </motion.div>
       </aside>
     </div>
   );
