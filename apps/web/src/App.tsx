@@ -340,7 +340,7 @@ export function App() {
     };
   }, [syncPill, locale, founder]);
 
-  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety|dpa)$/);
+  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety|security|dpa)$/);
   const isKnownSubpage =
     path === '/pricing' ||
     path === '/changelog' ||
@@ -626,7 +626,7 @@ export function App() {
         )}
         {legalMatch && (
           <LegalPage
-            slug={legalMatch[1] as LegalSlug}
+            slug={(legalMatch[1] === 'security' ? 'safety' : legalMatch[1]) as LegalSlug}
             onNavigate={navigate}
             t={t}
             locale={locale}
@@ -746,13 +746,6 @@ export function App() {
         </div>
       </footer>
 
-      <QuickAuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        t={t}
-        allowSignups={runtimeCfg.allowSignups}
-      />
-
       <ConsentBanner
         visible={!hasDecision}
         t={t}
@@ -786,6 +779,13 @@ export function App() {
           }
         }}
         onClose={() => setCookieModalOpen(false)}
+      />
+
+      <QuickAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        t={t}
+        allowSignups={runtimeCfg.allowSignups}
       />
     </div>
   );

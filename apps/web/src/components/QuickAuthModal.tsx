@@ -40,8 +40,13 @@ export function QuickAuthModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (open) {
+      setError(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
-    setError(null);
     const handleKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape' && !busy) {
         onClose();

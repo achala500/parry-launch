@@ -92,15 +92,17 @@ function FocusOrb({
           boxShadow: 'inset 0 0 28px rgba(0, 0, 0, 0.72)',
         }}
       >
-        <img
-          src="/visuals/hero-prism.jpg"
-          alt=""
-          className="parry-orb-media"
-          data-active={active}
+        <div
           style={{
-            opacity: active ? 0.62 : 0.42,
-            maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 46%, rgba(0,0,0,0.08) 84%, rgba(0,0,0,0) 100%)',
-            WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 46%, rgba(0,0,0,0.08) 84%, rgba(0,0,0,0) 100%)',
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: glowColor,
+            opacity: active ? 0.28 : 0.14,
+            maskImage:
+              'radial-gradient(circle at 42% 38%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.18) 56%, rgba(0,0,0,0) 82%)',
+            WebkitMaskImage:
+              'radial-gradient(circle at 42% 38%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.18) 56%, rgba(0,0,0,0) 82%)',
+            transition: 'opacity 320ms var(--ease-effect)',
           }}
         />
         <div
@@ -108,7 +110,7 @@ function FocusOrb({
             position: 'absolute',
             inset: 0,
             background:
-              'radial-gradient(circle at 50% 48%, rgba(9, 10, 13, 0.56) 0%, rgba(9, 10, 13, 0.22) 60%, rgba(9, 10, 13, 0.64) 100%)',
+              'radial-gradient(circle at 50% 48%, rgba(9, 10, 13, 0.45) 0%, rgba(9, 10, 13, 0.18) 58%, rgba(9, 10, 13, 0.78) 100%)',
           }}
         />
       </div>

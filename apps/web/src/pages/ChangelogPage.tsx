@@ -21,7 +21,7 @@ const BASELINE_RELEASES_BY_LOCALE: Record<Locale, ChangelogEntry[]> = {
     {
       id: 'v0.2.0',
       version: '0.2.0',
-      title: 'Seamless Google Sign-In, Account Hub & Calm Focus Polish',
+      title: 'One-Click Google Sign-In, Account Hub & Calm Focus Polish',
       date: '2026-12-06',
       channel: 'stable',
       platforms: ['Windows 11', 'Web Portal', 'Extension'],
