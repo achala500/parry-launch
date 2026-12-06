@@ -137,11 +137,14 @@ jobs:
           gh release create $tag release-artifacts/* --title "PARRY $tag" --notes "PARRY $tag release — Windows .msi & -setup.exe installers, Chrome/Edge extension, Signing Kit, source archive, OTA latest.json, and SHA256SUMS." --clobber
 
       - name: Sync latest.json & SHA256SUMS.txt to Firebase Hosting
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         shell: pwsh
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
+          if (-not $env:FIREBASE_SERVICE_ACCOUNT) {
+            Write-Host "FIREBASE_SERVICE_ACCOUNT not set; skipping Hosting sync."
+            exit 0
+          }
           Copy-Item "release-artifacts/latest.json" -Destination "apps/web/public/downloads/latest.json" -Force
           Copy-Item "release-artifacts/SHA256SUMS.txt" -Destination "apps/web/public/downloads/SHA256SUMS.txt" -Force
           npm run build --workspace=@parry/web
