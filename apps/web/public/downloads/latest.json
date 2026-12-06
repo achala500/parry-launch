@@ -1,11 +1,19 @@
 {
-  "version": "0.3.0",
-  "notes": "PARRY v0.3.0 for Windows - real app picker with native icons, non-destructive shield overlay, automatic Screen Time insights, and emergency safety override.",
-  "pub_date": "2026-12-06T16:29:59Z",
+  "version": "0.4.0",
+  "pub_date": "2026-12-06T23:32:56Z",
   "platforms": {
+    "windows-x86_64-msi": {
+      "url": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64_en-US.msi",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYkNLZXVVYWdzdmc3V0cxeXhHMVBaajEwR2FzZ3IxbE40b3V3Zld4K0xJUVBZdnlaKzBFelpGaFltSzB6T1dtZGRFZldLUjNLWlhMaUxoMTlkcml3VjlNZ1FHaFYwd2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk5OTc1CWZpbGU6UEFSUllfMC40LjBfeDY0X2VuLVVTLm1zaQl2ZXJzaW9uOjAuNC4wCnR3Ulpham5YOWVRQVY4OTFVUmhwRUhKY0E5Z21wdy9vNmx3cWRoeVlPZzNBd1Jkam1ER1RmT3pWT3U0RWZWaDdOMFFBQWdEN3FjTVFQc1UvZ2I3cUFRPT0K"
+    },
     "windows-x86_64": {
-      "url": "https://github.com/achala500/parry-launch/releases/download/v0.3.0/PARRY_0.3.0_x64-setup.exe",
-      "signature": ""
+      "url": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYkNLZXVVYWdzdmdHd2NjTWpOb0FRYy9HMGlFZHRZaTYxOEtXV3RjV01XdWJmRkMwYm44MzFUOUFTMHl5Z2l4TVJjcVRxY2RQU2hCUnM0WFk4Z2JWdS9LemhMWmJTRndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk5OTc1CWZpbGU6UEFSUllfMC40LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNC4wCmNMbkdpeFBmTm9NSmxEZjBZQytrLy9hcUpqcnBzUDQxbmxXWDN6TWdhYkY1NkZKN2k0OXlabHNhV21vak1xWnNRQXE1TGtmSGY5RVdibGFWMEw1QkNBPT0K"
+    },
+    "windows-x86_64-nsis": {
+      "url": "https://github.com/achala500/parry-launch/releases/download/v0.4.0/PARRY_0.4.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYkNLZXVVYWdzdmdHd2NjTWpOb0FRYy9HMGlFZHRZaTYxOEtXV3RjV01XdWJmRkMwYm44MzFUOUFTMHl5Z2l4TVJjcVRxY2RQU2hCUnM0WFk4Z2JWdS9LemhMWmJTRndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk5OTc1CWZpbGU6UEFSUllfMC40LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNC4wCmNMbkdpeFBmTm9NSmxEZjBZQytrLy9hcUpqcnBzUDQxbmxXWDN6TWdhYkY1NkZKN2k0OXlabHNhV21vak1xWnNRQXE1TGtmSGY5RVdibGFWMEw1QkNBPT0K"
     }
-  }
+  },
+  "notes": "PARRY v0.4.0 for Windows - verified signed auto-updater with automatic restart-and-install and GPU spring animations."
 }
