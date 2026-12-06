@@ -13,6 +13,25 @@ import { Reveal, onSpecularMove } from '../components/Reveal';
 
 const BASELINE_RELEASES: ChangelogEntry[] = [
   {
+    id: 'v0.2.0',
+    version: '0.2.0',
+    title: 'Browser Sign-In, Account Customization Hub, Automated Screening & Signing Pipeline',
+    date: '2026-12-06',
+    channel: 'stable',
+    platforms: ['Windows 11', 'Web Portal', 'Extension'],
+    summary:
+      'A major platform release introducing one-click browser sign-in for Windows, a full cross-device Account Customization Hub, monotonic clock protection, bespoke 3D studio visuals, and the Linear/Opal-grade Founder Studio.',
+    highlights: [
+      'Added Browser Google Sign-In for PARRY Desktop via parry:// deep-link and local 127.0.0.1 loopback callback with strict nonce verification.',
+      'Launched the live-synced Account Customization Hub with @handle, focus bio, zoom & pan Canvas Avatar Crop Studio, Dark/Light/System theme, and default Session Difficulty.',
+      'Added monotonic Rust session timer protection and fail-safe Deep Focus recovery so Windows clock changes cannot bypass or trap a session.',
+      'Added 6-hour background OTA update checks reading our private-repo-safe manifest at parry-focus.web.app/downloads/latest.json.',
+      'Shipped dual-mode Authenticode SHA-256 + RFC-3161 signing (OV PFX & Azure Artifact Signing) and Microsoft Store submission documentation.',
+      'Upgraded the website with bespoke 3D Focus Prism visuals, an interactive Try the Calm Check-In studio, and live site-wide controls.',
+    ],
+    published: true,
+  },
+  {
     id: 'v0.1.0',
     version: '0.1.0',
     title: 'Windows 11 Flagship Release & Floating Focus Capsule',
@@ -20,13 +39,13 @@ const BASELINE_RELEASES: ChangelogEntry[] = [
     channel: 'stable',
     platforms: ['Windows 11', 'Web Portal', 'Extension'],
     summary:
-      'Complete ground-up release featuring the frameless Windows 11 desktop shell, living Focus Orb, zero-typing tactile interventions, and 8 global languages.',
+      'Initial clean-slate release featuring the frameless Windows 11 desktop shell, living Focus Orb, zero-typing tactile interventions, and 8 global languages.',
     highlights: [
       'Added 3 clear session modes: Standard, Timeout (6s breathe + 2.5s hold), and Deep Focus with System Tray protection.',
       'Introduced the borderless always-on-top Floating Focus Capsule and global Ctrl+Shift+P shortcut.',
       'Shipped 8 global languages (EN, ES, FR, DE, JA, KO, ZH, PT) with native system CJK fonts and Intl formatting.',
       'Added Obsidian Titanium dark mode, Alabaster Studio light mode, and 4 selectable accent presets.',
-      'Wired automatic Windows desktop updates via GitHub Releases and SHA-256 verified installers.',
+      'Wired automatic Windows desktop updates and SHA-256 verified installers.',
     ],
     published: true,
   },
@@ -174,15 +193,23 @@ export function ChangelogPage() {
                 ))}
               </div>
 
-              <div style={{ paddingTop: 8, borderTop: '1px solid var(--hairline)', display: 'flex', gap: 10 }}>
+              <div style={{ paddingTop: 8, borderTop: '1px solid var(--hairline)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <a
-                  href="/downloads/PARRY_0.1.0_x64_en-US.msi"
+                  href={`/downloads/PARRY_${rel.version}_x64_en-US.msi`}
                   download
                   className="parry-btn parry-btn-tonal"
                   style={{ textDecoration: 'none', height: 34, fontSize: 12.5 }}
                 >
                   <IconDownload size={14} />
-                  Download v{rel.version}
+                  Download v{rel.version} (.msi)
+                </a>
+                <a
+                  href={`/downloads/PARRY_${rel.version}_x64-setup.exe`}
+                  download
+                  className="parry-btn"
+                  style={{ textDecoration: 'none', height: 34, fontSize: 12.5 }}
+                >
+                  Download v{rel.version} (.exe)
                 </a>
               </div>
             </article>

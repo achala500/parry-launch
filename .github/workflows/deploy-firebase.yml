@@ -21,15 +21,14 @@ jobs:
       - name: Build @parry/web
         run: npm run build --workspace=@parry/web
 
-      - name: Verify all 5 download artifacts and latest.json in apps/web/dist/downloads
+      - name: Verify v0.2.0 release packages and latest.json in apps/web/dist/downloads
         run: |
           for f in \
-            PARRY_0.1.0_x64_en-US.msi \
-            PARRY_0.1.0_x64-setup.exe \
-            PARRY-Chrome-Edge-Extension-v0.1.0.zip \
-            PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip \
-            parry-client-source-v0.1.0.zip \
-            latest.json; do
+            PARRY-Chrome-Edge-Extension-v0.2.0.zip \
+            PARRY-Windows11-Build-And-Signing-Kit-v0.2.0.zip \
+            parry-client-source-v0.2.0.zip \
+            latest.json \
+            SHA256SUMS.txt; do
             test -s "apps/web/dist/downloads/$f"
           done
 

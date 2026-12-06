@@ -27,10 +27,17 @@ jobs:
 
       - name: Build PARRY Windows installers (.msi & -setup.exe)
         working-directory: apps/desktop
+        shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            npx tauri build
+          } else {
+            Write-Host "::warning::TAURI_SIGNING_PRIVATE_KEY is not configured yet. Building installers without .sig updater signature — see docs/WINDOWS-SIGNING-AND-STORE-GUIDE.md."
+            npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          }
 
       - name: Dual-Mode Authenticode Code Signing (OV PFX or Azure Artifact Signing)
         shell: pwsh
@@ -90,27 +97,27 @@ jobs:
           $msi = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue
           $nsis = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe" -ErrorAction SilentlyContinue
           $sigs = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/*/*.sig" -ErrorAction SilentlyContinue
+          $zips = Get-ChildItem -Path "apps/web/public/downloads/*v0.2.0.zip" -ErrorAction SilentlyContinue
 
-          foreach ($f in @($msi) + @($nsis) + @($sigs)) {
+          foreach ($f in @($msi) + @($nsis) + @($sigs) + @($zips)) {
             if ($f) { Copy-Item $f.FullName -Destination $outDir }
           }
 
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.1.0" }
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
           $ver = $tag.TrimStart('v')
           $nsisFile = Get-ChildItem -Path "$outDir/*-setup.exe" | Select-Object -First 1
           $sigFile = Get-ChildItem -Path "$outDir/*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
           $sigContent = if ($sigFile) { (Get-Content $sigFile.FullName -Raw).Trim() } else { "" }
 
-          # Host OTA URL on parry-focus.web.app/downloads so updates continue working even if repo is Private
-          $hostedUrl = "https://parry-focus.web.app/downloads/$($nsisFile.Name)"
+          $releaseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($nsisFile.Name)"
           $manifest = @{
             version = $ver
-            notes = "PARRY $tag Windows release"
+            notes = "PARRY $tag Windows release — browser Google sign-in, Account Customization Hub, monotonic session guard, and Founder Studio."
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
                 signature = $sigContent
-                url = $hostedUrl
+                url = $releaseUrl
               }
             }
           }
@@ -121,25 +128,25 @@ jobs:
             "$h  $($_.Name)"
           } | Out-File -FilePath "$outDir/SHA256SUMS.txt" -Encoding ascii
 
-      - name: Sync latest.json & installers to Firebase Hosting (keeps OTA working if repo is Private)
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
+          gh release create $tag release-artifacts/* --title "PARRY $tag" --notes "PARRY $tag release — Windows .msi & -setup.exe installers, Chrome/Edge extension, Signing Kit, source archive, OTA latest.json, and SHA256SUMS." --clobber
+
+      - name: Sync latest.json & SHA256SUMS.txt to Firebase Hosting
         if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         shell: pwsh
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          New-Item -ItemType Directory -Force -Path "apps/web/public/downloads" | Out-Null
-          Copy-Item "release-artifacts/*" -Destination "apps/web/public/downloads/" -Force
+          Copy-Item "release-artifacts/latest.json" -Destination "apps/web/public/downloads/latest.json" -Force
+          Copy-Item "release-artifacts/SHA256SUMS.txt" -Destination "apps/web/public/downloads/SHA256SUMS.txt" -Force
           npm run build --workspace=@parry/web
           $saPath = Join-Path $env:RUNNER_TEMP "firebase-sa.json"
           [IO.File]::WriteAllText($saPath, $env:FIREBASE_SERVICE_ACCOUNT)
           $env:GOOGLE_APPLICATION_CREDENTIALS = $saPath
           npx --yes firebase-tools deploy --only hosting:parry-focus --project "studysync-al-2026" --non-interactive
           Remove-Item -Force $saPath -ErrorAction SilentlyContinue
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
-        run: |
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.1.0-manual" }
-          gh release create $tag release-artifacts/* --title "PARRY $tag" --notes "Automated Windows release with Authenticode signing, Ed25519 OTA manifest, and SHA256SUMS." --clobber

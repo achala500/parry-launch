@@ -26,32 +26,32 @@ interface HomePageProps {
 const ARTIFACTS = [
   {
     name: 'Windows Installer (.msi)',
-    file: 'PARRY_0.1.0_x64_en-US.msi',
+    file: 'PARRY_0.2.0_x64_en-US.msi',
     desc: 'Recommended installer for Windows 10 and Windows 11 (64-bit).',
-    badge: 'Recommended',
+    badge: 'v0.2.0 · Recommended',
   },
   {
     name: 'Windows Setup (.exe)',
-    file: 'PARRY_0.1.0_x64-setup.exe',
+    file: 'PARRY_0.2.0_x64-setup.exe',
     desc: 'Standard executable setup wizard for quick installation.',
-    badge: 'x64',
+    badge: 'v0.2.0 · x64',
   },
   {
     name: 'Chrome & Edge Extension (.zip)',
-    file: 'PARRY-Chrome-Edge-Extension-v0.1.0.zip',
+    file: 'PARRY-Chrome-Edge-Extension-v0.2.0.zip',
     desc: 'Companion browser package for Chromium-based browsers.',
     badge: 'Browser',
   },
   {
     name: 'Windows 11 Build & Signing Kit (.zip)',
-    file: 'PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip',
-    desc: 'Packaging scripts for custom enterprise or local builds.',
+    file: 'PARRY-Windows11-Build-And-Signing-Kit-v0.2.0.zip',
+    desc: 'Packaging, Authenticode signing, and Microsoft Store guide kit.',
     badge: 'Kit',
   },
   {
     name: 'Client Source Archive (.zip)',
-    file: 'parry-client-source-v0.1.0.zip',
-    desc: 'Source package for inspection and independent verification.',
+    file: 'parry-client-source-v0.2.0.zip',
+    desc: 'Full v0.2.0 source archive for independent inspection.',
     badge: 'Source',
   },
 ];
@@ -291,7 +291,7 @@ export function HomePage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span className="parry-badge parry-badge-accent">
               <IconShield size={13} />
-              Windows 11 · v0.1.0
+              Windows 11 · v0.2.0
             </span>
             <button
               type="button"
@@ -299,7 +299,7 @@ export function HomePage({
               className="parry-badge"
               style={{ cursor: 'pointer' }}
             >
-              What is new in v0.1.0
+              What is new in v0.2.0
               <IconArrowRight size={12} />
             </button>
           </div>
@@ -309,7 +309,7 @@ export function HomePage({
             style={{
               margin: 0,
               fontSize: 'clamp(36px, 5.2vw, 58px)',
-              lineHeight: 1.04,
+              lineHeight: 1.05,
               fontWeight: 700,
             }}
           >
@@ -330,23 +330,23 @@ export function HomePage({
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, paddingTop: 4 }}>
             <a
-              href="/downloads/PARRY_0.1.0_x64_en-US.msi"
+              href="/downloads/PARRY_0.2.0_x64_en-US.msi"
               download
               className="parry-btn parry-btn-primary parry-btn-lg parry-btn-magnetic"
               style={{ textDecoration: 'none' }}
               data-track-id="hero-download-msi"
-              onClick={() => onDownloadTrack('PARRY_0.1.0_x64_en-US.msi')}
+              onClick={() => onDownloadTrack('PARRY_0.2.0_x64_en-US.msi')}
             >
               <IconDownload size={16} />
               {t('downloadWindowsMsi')}
             </a>
             <a
-              href="/downloads/PARRY_0.1.0_x64-setup.exe"
+              href="/downloads/PARRY_0.2.0_x64-setup.exe"
               download
               className="parry-btn parry-btn-lg parry-btn-magnetic"
               style={{ textDecoration: 'none' }}
               data-track-id="hero-download-exe"
-              onClick={() => onDownloadTrack('PARRY_0.1.0_x64-setup.exe')}
+              onClick={() => onDownloadTrack('PARRY_0.2.0_x64-setup.exe')}
             >
               {t('downloadWindowsExe')}
             </a>

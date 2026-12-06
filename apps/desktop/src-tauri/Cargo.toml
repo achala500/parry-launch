@@ -1,6 +1,6 @@
 [package]
 name = "parry-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "PARRY Focus Workspace"
 authors = ["PARRY"]
 edition = "2021"

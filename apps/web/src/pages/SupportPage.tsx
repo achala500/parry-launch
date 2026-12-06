@@ -46,7 +46,7 @@ export function SupportPage({ user, t }: SupportPageProps) {
   const [platform, setPlatform] = useState<FeedbackPlatform>('windows_11');
   const [category, setCategory] = useState<FeedbackCategory>('feature');
   const [priority, setPriority] = useState<FeedbackPriority>('normal');
-  const [appVersion, setAppVersion] = useState('0.1.0');
+  const [appVersion, setAppVersion] = useState('0.2.0');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);

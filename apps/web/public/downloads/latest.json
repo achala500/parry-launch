@@ -1,11 +1,11 @@
 {
-  "version": "0.1.0",
-  "notes": "PARRY v0.1.0 Windows 11 release — frameless workspace, living Focus Orb, zero-typing tactile interventions, and 8 global languages.",
-  "pub_date": "2026-12-06T00:00:00Z",
+  "version": "0.2.0",
+  "notes": "PARRY v0.2.0 \u2014 Browser Google sign-in, Account Customization Hub, monotonic clock guard, 3D Focus Prism visuals, and Founder Studio.",
+  "pub_date": "2026-12-06T04:48:00Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "",
-      "url": "https://parry-focus.web.app/downloads/PARRY_0.1.0_x64-setup.exe"
+      "url": "https://github.com/achala500/parry-launch/releases/download/v0.2.0/PARRY_0.2.0_x64-setup.exe"
     }
   }
 }
