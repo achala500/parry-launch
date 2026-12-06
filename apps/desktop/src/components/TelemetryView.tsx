@@ -6,22 +6,23 @@ import {
   formatLocaleNumber,
   type FocusSession,
   type Locale,
-  type TranslationKey,
+  type TranslateFn,
 } from '@parry/shared';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 
 interface TelemetryViewProps {
   sessions: FocusSession[];
   locale: Locale;
-  t: (key: TranslationKey) => string;
+  t: TranslateFn;
   onStartFocus: () => void;
 }
 
 const MILESTONES = [
-  { id: 'quartz', hours: 1, label: '1h', sides: 4 },
-  { id: 'prism', hours: 5, label: '5h', sides: 6 },
-  { id: 'obsidian', hours: 25, label: '25h', sides: 8 },
-  { id: 'titanium', hours: 100, label: '100h', sides: 10 },
-  { id: 'monolith', hours: 250, label: '250h', sides: 12 },
+  { id: 'quartz', hours: 1, sides: 4 },
+  { id: 'prism', hours: 5, sides: 6 },
+  { id: 'obsidian', hours: 25, sides: 8 },
+  { id: 'titanium', hours: 100, sides: 10 },
+  { id: 'monolith', hours: 250, sides: 12 },
 ];
 
 function isoDateKey(d: Date): string {
@@ -38,6 +39,7 @@ function gemPolygon(sides: number, r = 18): string {
 }
 
 export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryViewProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [range, setRange] = useState<7 | 14 | 30>(14);
   const [hoverBarIdx, setHoverBarIdx] = useState<number | null>(null);
   const [hoverHeatCell, setHoverHeatCell] = useState<{ date: string; minutes: number } | null>(null);
@@ -46,11 +48,14 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
     const totalMinutes = sessions.reduce((acc, s) => acc + s.actualMinutes, 0);
     const totalInterceptions = sessions.reduce((acc, s) => acc + s.interceptionsBlocked, 0);
     const completedCount = sessions.filter((s) => s.completed).length;
-    const completionRate = sessions.length > 0 ? Math.round((completedCount / sessions.length) * 100) : 0;
+    const completionRate =
+      sessions.length > 0 ? Math.round((completedCount / sessions.length) * 100) : 0;
     const avgRatio =
       sessions.length > 0
-        ? sessions.reduce((acc, s) => acc + Math.min(1, s.actualMinutes / Math.max(1, s.plannedMinutes)), 0) /
-          sessions.length
+        ? sessions.reduce(
+            (acc, s) => acc + Math.min(1, s.actualMinutes / Math.max(1, s.plannedMinutes)),
+            0,
+          ) / sessions.length
         : 0;
     const focusIndex = sessions.length > 0 ? Math.round(completionRate * 0.6 + avgRatio * 40) : 0;
 
@@ -128,7 +133,7 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
             height: 48,
             borderRadius: 14,
             backgroundColor: 'var(--accent-tonal)',
-            color: 'var(--accent)',
+            color: 'var(--accent-text)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -178,12 +183,31 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
         }}
       >
         {[
-          { label: t('focusIndex'), val: formatLocaleNumber(locale, metrics.focusIndex, 0), color: 'var(--accent)' },
-          { label: t('deepWorkHours'), val: `${formatLocaleNumber(locale, metrics.deepWorkHours, 1)}h`, color: 'var(--status-active)' },
-          { label: t('interceptionsBlocked'), val: formatLocaleNumber(locale, metrics.totalInterceptions, 0), color: 'var(--status-warn)' },
-          { label: t('completionRate'), val: `${formatLocaleNumber(locale, metrics.completionRate, 0)}%`, color: 'var(--ink)' },
+          {
+            label: t('focusIndex'),
+            val: formatLocaleNumber(locale, metrics.focusIndex, 0),
+            color: 'var(--accent)',
+          },
+          {
+            label: t('deepWorkHours'),
+            val: `${formatLocaleNumber(locale, metrics.deepWorkHours, 1)}${dx('hourUnit')}`,
+            color: 'var(--status-active)',
+          },
+          {
+            label: t('interceptionsBlocked'),
+            val: formatLocaleNumber(locale, metrics.totalInterceptions, 0),
+            color: 'var(--status-warn)',
+          },
+          {
+            label: t('completionRate'),
+            val: `${formatLocaleNumber(locale, metrics.completionRate, 0)}%`,
+            color: 'var(--ink)',
+          },
         ].map((kpi) => (
-          <div key={kpi.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px' }}>
+          <div
+            key={kpi.label}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px' }}
+          >
             <div>
               <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{kpi.label}</div>
               <div className="tabular display-tight" style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
@@ -191,15 +215,25 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
               </div>
             </div>
             <svg width="76" height="26" viewBox="0 0 76 26">
-              <polyline fill="none" stroke={kpi.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={sparkPoints} />
+              <polyline
+                fill="none"
+                stroke={kpi.color}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={sparkPoints}
+              />
             </svg>
           </div>
         ))}
       </div>
 
-      {/* 2. Focus Velocity & Interception dual-series spline + neighbor-aware bar chart */}
+      {/* 2. Focus Pace & Distractions Paused */}
       <div className="parry-grid-12">
-        <section className="parry-surface col-span-8" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <section
+          className="parry-surface col-span-8"
+          style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontWeight: 600 }}>{t('velocityTitle')}</span>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -218,7 +252,11 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
           </div>
 
           <div style={{ position: 'relative' }}>
-            <svg viewBox="0 0 560 200" style={{ width: '100%', height: 210, overflow: 'visible' }} onMouseLeave={() => setHoverBarIdx(null)}>
+            <svg
+              viewBox="0 0 560 200"
+              style={{ width: '100%', height: 210, overflow: 'visible' }}
+              onMouseLeave={() => setHoverBarIdx(null)}
+            >
               {series.map((d, idx) => {
                 const slot = 540 / series.length;
                 const barW = Math.max(6, slot * 0.58);
@@ -266,15 +304,23 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
             </svg>
 
             {hoverBarIdx !== null && series[hoverBarIdx] && (
-              <div className="parry-surface-high tabular" style={{ position: 'absolute', top: 8, right: 8, padding: '6px 10px', fontSize: 12 }}>
-                {formatLocaleDate(locale, series[hoverBarIdx].date)} · {series[hoverBarIdx].minutes}m · {series[hoverBarIdx].interceptions}
+              <div
+                className="parry-surface-high tabular"
+                style={{ position: 'absolute', top: 8, right: 8, padding: '6px 10px', fontSize: 12 }}
+              >
+                {formatLocaleDate(locale, series[hoverBarIdx].date)} ·{' '}
+                {formatLocaleNumber(locale, series[hoverBarIdx].minutes, 0)}
+                {dx('minUnit')} · {formatLocaleNumber(locale, series[hoverBarIdx].interceptions, 0)}
               </div>
             )}
           </div>
         </section>
 
-        {/* 4. Policy Distribution SVG Donut */}
-        <section className="parry-surface-low col-span-4" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {/* Rule Distribution Donut */}
+        <section
+          className="parry-surface-low col-span-4"
+          style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
           <span style={{ fontWeight: 600 }}>{t('distributionTitle')}</span>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="148" height="148" viewBox="0 0 148 148">
@@ -312,7 +358,8 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
                   {seg.name}
                 </span>
                 <span className="tabular" style={{ color: 'var(--ink-2)' }}>
-                  {seg.minutes}m ({seg.pct}%)
+                  {formatLocaleNumber(locale, seg.minutes, 0)}
+                  {dx('minUnit')} ({formatLocaleNumber(locale, seg.pct, 0)}%)
                 </span>
               </div>
             ))}
@@ -320,16 +367,24 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
         </section>
       </div>
 
-      {/* 3. 90-day Consistency Heatmap + Earned Milestone Artifacts */}
+      {/* 3. 90-day Focus Calendar + Milestones */}
       <div className="parry-grid-12">
-        <section className="parry-surface col-span-7" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <section
+          className="parry-surface col-span-7"
+          style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontWeight: 600 }}>{t('heatmapTitle')}</span>
             <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-2)' }}>
-              {hoverHeatCell ? `${formatLocaleDate(locale, hoverHeatCell.date)} · ${hoverHeatCell.minutes}m` : '90d'}
+              {hoverHeatCell
+                ? `${formatLocaleDate(locale, hoverHeatCell.date)} · ${formatLocaleNumber(locale, hoverHeatCell.minutes, 0)}${dx('minUnit')}`
+                : `${formatLocaleNumber(locale, 90, 0)}${dx('dayUnit')}`}
             </span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(18, minmax(0, 1fr))', gap: 4 }} onMouseLeave={() => setHoverHeatCell(null)}>
+          <div
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(18, minmax(0, 1fr))', gap: 4 }}
+            onMouseLeave={() => setHoverHeatCell(null)}
+          >
             {heatmap.map((cell) => {
               const intensity =
                 cell.minutes === 0
@@ -343,15 +398,24 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
                 <div
                   key={cell.date}
                   onMouseEnter={() => setHoverHeatCell(cell)}
-                  style={{ height: 16, borderRadius: 4, backgroundColor: intensity, border: '1px solid var(--hairline)', cursor: 'pointer' }}
+                  style={{
+                    height: 16,
+                    borderRadius: 4,
+                    backgroundColor: intensity,
+                    border: '1px solid var(--hairline)',
+                    cursor: 'pointer',
+                  }}
                 />
               );
             })}
           </div>
         </section>
 
-        {/* Minimal Geometric SVG Milestone Artifacts */}
-        <section className="parry-surface-low col-span-5" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* Minimal Geometric SVG Milestones */}
+        <section
+          className="parry-surface-low col-span-5"
+          style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <div>
             <div style={{ fontWeight: 600 }}>{t('milestonesTitle')}</div>
             <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2 }}>{t('milestonesSubtitle')}</div>
@@ -360,7 +424,16 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
             {MILESTONES.map((m) => {
               const earned = metrics.deepWorkHours >= m.hours;
               return (
-                <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, opacity: earned ? 1 : 0.35 }}>
+                <div
+                  key={m.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: earned ? 1 : 0.35,
+                  }}
+                >
                   <svg width="48" height="48" viewBox="0 0 48 48">
                     <polygon
                       points={gemPolygon(m.sides, 18)}
@@ -376,7 +449,8 @@ export function TelemetryView({ sessions, locale, t, onStartFocus }: TelemetryVi
                     />
                   </svg>
                   <span className="tabular" style={{ fontSize: 11.5, color: earned ? 'var(--ink)' : 'var(--ink-2)' }}>
-                    {m.label}
+                    {formatLocaleNumber(locale, m.hours, 0)}
+                    {dx('hourUnit')}
                   </span>
                 </div>
               );

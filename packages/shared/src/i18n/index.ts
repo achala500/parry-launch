@@ -3,7 +3,8 @@ import { en, SUPPORTED_LOCALES, type TranslationKey } from './en';
 import { DICTIONARIES } from './translations';
 
 export { SUPPORTED_LOCALES, en, type TranslationKey } from './en';
-export type { LocaleOption } from './en';
+export type { LocaleOption, TranslationDict } from './en';
+export type TranslateFn = (key: TranslationKey) => string;
 
 const LOCALE_CODES = new Set<Locale>(['en', 'es', 'fr', 'de', 'ja', 'ko', 'zh', 'pt']);
 
@@ -30,7 +31,7 @@ export function getBcp47(locale: Locale): string {
   return SUPPORTED_LOCALES.find((l) => l.code === locale)?.bcp47 ?? 'en-US';
 }
 
-export function createTranslator(locale: Locale) {
+export function createTranslator(locale: Locale): TranslateFn {
   const dict = DICTIONARIES[locale] ?? en;
   return (key: TranslationKey): string => dict[key] ?? en[key];
 }

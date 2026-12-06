@@ -1,24 +1,35 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   IconCalendar,
   IconPlus,
   IconTrash,
+  formatLocaleNumber,
   type EnforcementPolicy,
   type FocusSchedule,
-  type TranslationKey,
+  type Locale,
+  type TranslateFn,
 } from '@parry/shared';
-
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+import { createDesktopExtraTranslator, getLocalizedDayLabels } from '../desktopI18n';
 
 interface SchedulesViewProps {
   schedules: FocusSchedule[];
   policies: EnforcementPolicy[];
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onSaveSchedules: (next: FocusSchedule[]) => void;
 }
 
-export function SchedulesView({ schedules, policies, t, onSaveSchedules }: SchedulesViewProps) {
-  const [label, setLabel] = useState('Morning Deep Work');
+export function SchedulesView({
+  schedules,
+  policies,
+  locale,
+  t,
+  onSaveSchedules,
+}: SchedulesViewProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
+  const dayLabels = useMemo(() => getLocalizedDayLabels(locale), [locale]);
+
+  const [label, setLabel] = useState('');
   const [startTime, setStartTime] = useState('09:00');
   const [durationMin, setDurationMin] = useState(90);
   const [policyId, setPolicyId] = useState(policies[0]?.id ?? '');
@@ -35,7 +46,7 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
     if (days.length === 0) return;
     const item: FocusSchedule = {
       id: `sch-${Date.now()}`,
-      label: label.trim() || 'Scheduled Focus',
+      label: label.trim() || dx('defaultScheduleName'),
       days,
       startTime,
       durationMin,
@@ -43,11 +54,15 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
       enabled: true,
     };
     onSaveSchedules([item, ...schedules]);
+    setLabel('');
   };
 
   return (
     <div className="parry-grid-12 parry-enter">
-      <section className="parry-surface col-span-5" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <section
+        className="parry-surface col-span-5"
+        style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('createSchedule')}</h2>
         <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
@@ -58,6 +73,7 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
               type="text"
               data-no-track="true"
               className="parry-input"
+              placeholder={dx('defaultScheduleName')}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
@@ -115,9 +131,9 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
               {t('daysOfWeek')}
             </label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {DAY_LABELS.map((d, idx) => (
+              {dayLabels.map((d, idx) => (
                 <button
-                  key={d}
+                  key={idx}
                   type="button"
                   className={`parry-btn ${days.includes(idx) ? 'parry-btn-primary' : ''}`}
                   style={{ height: 32, padding: '0 10px', fontSize: 12 }}
@@ -136,14 +152,25 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
         </form>
       </section>
 
-      <section className="parry-surface-low col-span-7" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <section
+        className="parry-surface-low col-span-7"
+        style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 16 }}>
           <IconCalendar size={18} />
           <span>{t('schedulesTitle')}</span>
         </div>
 
         {schedules.length === 0 ? (
-          <div style={{ padding: 20, borderRadius: 12, border: '1px dashed var(--hairline-strong)', color: 'var(--ink-2)', fontSize: 13 }}>
+          <div
+            style={{
+              padding: 20,
+              borderRadius: 12,
+              border: '1px dashed var(--hairline-strong)',
+              color: 'var(--ink-2)',
+              fontSize: 13,
+            }}
+          >
             {t('noSchedules')}
           </div>
         ) : (
@@ -164,7 +191,8 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
                 <div>
                   <div style={{ fontWeight: 600 }}>{sch.label}</div>
                   <div className="tabular" style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2 }}>
-                    {sch.startTime} · {sch.durationMin}m · {sch.days.map((d) => DAY_LABELS[d]).join(', ')}
+                    {sch.startTime} · {formatLocaleNumber(locale, sch.durationMin, 0)}
+                    {dx('minUnit')} · {sch.days.map((d) => dayLabels[d]).join(', ')}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -172,6 +200,7 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
                     type="button"
                     role="switch"
                     aria-checked={sch.enabled}
+                    aria-label={sch.label}
                     data-checked={sch.enabled}
                     className="parry-switch"
                     onClick={() =>
@@ -189,7 +218,7 @@ export function SchedulesView({ schedules, policies, t, onSaveSchedules }: Sched
                     className="parry-btn parry-btn-ghost"
                     style={{ width: 34, height: 34, padding: 0 }}
                     onClick={() => onSaveSchedules(schedules.filter((item) => item.id !== sch.id))}
-                    aria-label="Delete schedule"
+                    aria-label={dx('deleteScheduleLabel')}
                   >
                     <IconTrash size={15} />
                   </button>

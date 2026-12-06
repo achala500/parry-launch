@@ -5,6 +5,7 @@ import {
   type SyncQueueItem,
   type SyncQueueState,
 } from '@parry/shared';
+import { recordDesktopError } from './stats';
 
 const QUEUE_KEY = 'parry_sync_queue_v2';
 const LAST_SYNC_KEY = 'parry_last_synced_v2';
@@ -62,7 +63,12 @@ export class OfflineSyncQueue {
     return this.state;
   }
 
-  enqueue(collection: SyncQueueItem['collection'], payload: unknown, uid: string | null, syncEnabled: boolean): void {
+  enqueue(
+    collection: SyncQueueItem['collection'],
+    payload: unknown,
+    uid: string | null,
+    syncEnabled: boolean,
+  ): void {
     if (!uid || !syncEnabled) {
       // Local mode: never accumulate phantom pending items
       this.items = [];
@@ -127,7 +133,9 @@ export class OfflineSyncQueue {
     for (const item of this.items) {
       try {
         if (item.collection === 'profile') {
-          await setDoc(doc(db, 'users', uid), item.payload as Record<string, unknown>, { merge: true });
+          await setDoc(doc(db, 'users', uid), item.payload as Record<string, unknown>, {
+            merge: true,
+          });
         } else {
           await setDoc(
             doc(db, 'users', uid, 'state', item.collection),
@@ -137,10 +145,15 @@ export class OfflineSyncQueue {
         }
       } catch (err) {
         remaining.push(item);
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: unknown }).code || 'sync-error')
+            : 'sync-error';
+        recordDesktopError('sync', `${item.collection}: ${code}`);
         this.state = {
           ...this.state,
           status: 'error',
-          lastError: err instanceof Error ? err.message : 'Sync write failed',
+          lastError: code,
         };
       }
     }

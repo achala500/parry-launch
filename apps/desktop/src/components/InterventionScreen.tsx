@@ -1,12 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { IconLock, IconShield, type SessionDifficulty, type TranslationKey } from '@parry/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  IconLock,
+  IconShield,
+  formatLocaleNumber,
+  type Locale,
+  type SessionDifficulty,
+  type TranslateFn,
+} from '@parry/shared';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 
 interface InterventionScreenProps {
   targetProcess: string;
   difficulty: SessionDifficulty;
   elapsedPct: number;
   nextCooldownMin: number;
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onReturnToFocus: () => void;
   onTakeBreak: (minutes: number) => void;
 }
@@ -19,17 +28,20 @@ export function InterventionScreen({
   difficulty,
   elapsedPct,
   nextCooldownMin,
+  locale,
   t,
   onReturnToFocus,
   onTakeBreak,
 }: InterventionScreenProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [breatheLeft, setBreatheLeft] = useState(
     difficulty === 'timeout' ? BREATHE_SECONDS : 0,
   );
   const [holding, setHolding] = useState(false);
-  const [holdProgress, setHoldProgress] = useState(0);
+
   const holdStartRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const holdPillRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (difficulty !== 'timeout') {
@@ -49,8 +61,12 @@ export function InterventionScreen({
     };
   }, []);
 
+  const resetHoldVisual = () => {
+    holdPillRef.current?.style.setProperty('--hold-progress', '0');
+  };
+
   const startHold = () => {
-    if (breatheLeft > 0 || difficulty !== 'timeout') return;
+    if (breatheLeft > 0 || difficulty !== 'timeout' || holdStartRef.current !== null) return;
     setHolding(true);
     holdStartRef.current = performance.now();
 
@@ -58,10 +74,13 @@ export function InterventionScreen({
       if (holdStartRef.current === null) return;
       const elapsed = now - holdStartRef.current;
       const pct = Math.min(1, elapsed / HOLD_DURATION_MS);
-      setHoldProgress(pct);
+      holdPillRef.current?.style.setProperty('--hold-progress', pct.toFixed(4));
+
       if (pct >= 1) {
-        setHolding(false);
         holdStartRef.current = null;
+        rafRef.current = null;
+        setHolding(false);
+        resetHoldVisual();
         onTakeBreak(5);
         return;
       }
@@ -77,15 +96,13 @@ export function InterventionScreen({
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-    setHoldProgress(0);
+    resetHoldVisual();
   };
 
   const breatheRadius = 74;
   const breatheCirc = 2 * Math.PI * breatheRadius;
   const breatheProgress =
     difficulty === 'timeout' ? (BREATHE_SECONDS - breatheLeft) / BREATHE_SECONDS : 1;
-  const holdRadius = 60;
-  const holdCirc = 2 * Math.PI * holdRadius;
 
   return (
     <div
@@ -101,13 +118,37 @@ export function InterventionScreen({
         gap: 24,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
         <span className="parry-badge parry-badge-accent tabular">{targetProcess}</span>
-        <span className="parry-badge tabular">{Math.round(elapsedPct)}% elapsed</span>
+        <span className="parry-badge tabular">
+          {formatLocaleNumber(locale, Math.round(elapsedPct), 0)}% {dx('elapsedLabel')}
+        </span>
       </div>
 
-      {/* Serene SVG Breathing & Tactile Hold Ring — ZERO typing inputs */}
-      <div style={{ position: 'relative', width: 184, height: 184 }}>
+      {/* Single Calm Breathing Halo (GPU-composited) */}
+      <div
+        style={{
+          position: 'relative',
+          width: 184,
+          height: 184,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className={breatheLeft > 0 ? 'parry-orb-active' : undefined}
+          style={{
+            position: 'absolute',
+            inset: 14,
+            borderRadius: 9999,
+            background:
+              'radial-gradient(circle, var(--accent-tonal) 0%, rgba(59, 130, 246, 0.04) 64%, transparent 100%)',
+            pointerEvents: 'none',
+          }}
+        />
+
         <svg width="184" height="184" viewBox="0 0 184 184" style={{ transform: 'rotate(-90deg)' }}>
           <defs>
             <linearGradient id="parryInterventionGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -128,20 +169,6 @@ export function InterventionScreen({
             strokeDashoffset={breatheCirc * (1 - breatheProgress)}
             style={{ transition: 'stroke-dashoffset 450ms var(--spring-fluid)' }}
           />
-          {difficulty === 'timeout' && (
-            <circle
-              cx="92"
-              cy="92"
-              r={holdRadius}
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeDasharray={holdCirc}
-              strokeDashoffset={holdCirc * (1 - holdProgress)}
-              opacity={holding ? 1 : 0.18}
-            />
-          )}
         </svg>
 
         <div
@@ -160,7 +187,8 @@ export function InterventionScreen({
           ) : breatheLeft > 0 ? (
             <>
               <span className="tabular display-tight" style={{ fontSize: 36, fontWeight: 700 }}>
-                {breatheLeft}s
+                {formatLocaleNumber(locale, breatheLeft, 0)}
+                {dx('secUnit')}
               </span>
               <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{t('breatheCountdownLabel')}</span>
             </>
@@ -191,7 +219,7 @@ export function InterventionScreen({
         {t('returnToFocus')}
       </button>
 
-      {/* Tier-Specific Break Control (Zero Typing) */}
+      {/* Mode-Specific Break Control (Zero Typing) */}
       {difficulty === 'standard' && (
         <div style={{ display: 'flex', gap: 10 }}>
           <button
@@ -216,20 +244,35 @@ export function InterventionScreen({
       {difficulty === 'timeout' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <button
+            ref={holdPillRef}
             type="button"
-            className="parry-btn parry-btn-tonal"
+            className="parry-btn parry-btn-tonal parry-hold-pill"
+            data-holding={holding}
             disabled={breatheLeft > 0}
             data-track-id="intervention-tactile-hold"
             onPointerDown={startHold}
             onPointerUp={cancelHold}
             onPointerLeave={cancelHold}
             onPointerCancel={cancelHold}
-            style={{ minWidth: 220 }}
+            onKeyDown={(e) => {
+              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                startHold();
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                cancelHold();
+              }
+            }}
+            style={{ minWidth: 240, height: 44, padding: '0 20px' }}
           >
-            {holding ? t('holdProgressingLabel') : t('holdToPauseLabel')}
+            <span className="parry-hold-fill" aria-hidden="true" />
+            <span>{holding ? t('holdProgressingLabel') : t('holdToPauseLabel')}</span>
           </button>
           <span className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-            {t('cooldownEscalationLabel')}: {nextCooldownMin}m
+            {t('cooldownEscalationLabel')}: {formatLocaleNumber(locale, nextCooldownMin, 0)}
+            {dx('minUnit')}
           </span>
         </div>
       )}

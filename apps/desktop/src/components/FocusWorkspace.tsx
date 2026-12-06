@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   IconAlert,
   IconExternal,
@@ -6,11 +6,14 @@ import {
   IconPause,
   IconPlay,
   IconStop,
+  formatLocaleNumber,
   type EnforcementPolicy,
+  type Locale,
   type SessionBlueprint,
   type SessionDifficulty,
-  type TranslationKey,
+  type TranslateFn,
 } from '@parry/shared';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 import { parseSessionIntent } from '../store';
 import { InterventionScreen } from './InterventionScreen';
 
@@ -32,7 +35,8 @@ export interface ActiveSessionState {
 interface FocusWorkspaceProps {
   policies: EnforcementPolicy[];
   activeSession: ActiveSessionState | null;
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onStartSession: (blueprint: SessionBlueprint) => void;
   onTogglePause: () => void;
   onTakeBreak: (minutes: number) => void;
@@ -74,7 +78,7 @@ function FocusOrb({
 
   return (
     <div style={{ position: 'relative', width: 272, height: 272, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {/* Machined Obsidian Glass Hardware Lens */}
+      {/* Machined Obsidian Glass Lens */}
       <div
         aria-hidden="true"
         style={{
@@ -109,7 +113,7 @@ function FocusOrb({
         />
       </div>
 
-      {/* Layered GPU-composited Focus Prism Orb Ring */}
+      {/* Layered GPU-composited Focus Orb Ring */}
       <svg
         width="272"
         height="272"
@@ -130,7 +134,6 @@ function FocusOrb({
           </linearGradient>
         </defs>
         <circle cx="136" cy="136" r="126" fill="url(#parryOrbCore)" />
-        {/* Geometric prism facets */}
         <polygon
           points="136,36 222,86 222,186 136,236 50,186 50,86"
           fill="none"
@@ -187,6 +190,7 @@ function FocusOrb({
 export function FocusWorkspace({
   policies,
   activeSession,
+  locale,
   t,
   onStartSession,
   onTogglePause,
@@ -196,12 +200,13 @@ export function FocusWorkspace({
   onTriggerIntervention,
   onResolveIntervention,
 }: FocusWorkspaceProps) {
-  const [intentText, setIntentText] = useState('90m deep focus exam prep');
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
+  const [intentText, setIntentText] = useState('');
   const [blueprint, setBlueprint] = useState<SessionBlueprint>(() =>
-    parseSessionIntent('90m deep focus exam prep', policies),
+    parseSessionIntent('', policies, t('focusPlanningTitle')),
   );
 
-  // Intervention Screen
+  // Calm pause screen
   if (activeSession && activeSession.interventionTarget) {
     const elapsedPct =
       activeSession.totalSec > 0
@@ -213,6 +218,7 @@ export function FocusWorkspace({
         difficulty={activeSession.difficulty}
         elapsedPct={elapsedPct}
         nextCooldownMin={activeSession.nextCooldownMin}
+        locale={locale}
         t={t}
         onReturnToFocus={() => onResolveIntervention('return')}
         onTakeBreak={(min) => onResolveIntervention('break', min)}
@@ -220,7 +226,7 @@ export function FocusWorkspace({
     );
   }
 
-  // Active Focus Centerpiece (Opal-caliber visual restraint)
+  // Active Focus Centerpiece
   if (activeSession) {
     const progress =
       activeSession.totalSec > 0
@@ -238,14 +244,14 @@ export function FocusWorkspace({
           gap: 28,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
           <span className="parry-badge parry-badge-active">
             <span style={{ width: 7, height: 7, borderRadius: 9999, backgroundColor: 'var(--status-active)' }} />
             {t('activeFocusLabel')}
           </span>
           <span className="parry-badge">{activeSession.policy.name}</span>
           <span className="parry-badge tabular">
-            {activeSession.interceptionsBlocked} {t('interceptionsCount')}
+            {formatLocaleNumber(locale, activeSession.interceptionsBlocked, 0)} {t('interceptionsCount')}
           </span>
         </div>
 
@@ -274,7 +280,9 @@ export function FocusWorkspace({
             <button
               type="button"
               className="parry-btn parry-btn-lg"
-              onClick={() => onTriggerIntervention(activeSession.policy.blockedProcesses[0] || 'Focus Break')}
+              onClick={() =>
+                onTriggerIntervention(activeSession.policy.blockedProcesses[0] || t('takeBreak5m'))
+              }
             >
               <IconPause size={16} />
               {t('pauseSession')}
@@ -324,16 +332,18 @@ export function FocusWorkspace({
     );
   }
 
-  // Planning Mode: Centered Living Focus Orb + Streamlined 3-Tier Difficulty Selector
+  // Planning Mode
   const tiers: Array<{ id: SessionDifficulty; title: string; desc: string }> = [
     { id: 'standard', title: t('difficultyStandard'), desc: t('difficultyStandardDesc') },
     { id: 'timeout', title: t('difficultyTimeout'), desc: t('difficultyTimeoutDesc') },
     { id: 'deep_focus', title: t('difficultyDeepFocus'), desc: t('difficultyDeepFocusDesc') },
   ];
 
+  const resolvedTitle = intentText.trim() ? blueprint.title : t('focusPlanningTitle');
+
   return (
     <div className="parry-grid-12 parry-enter">
-      {/* Left 7 cols: Living Focus Orb + Generative Intent Bar */}
+      {/* Left 7 cols: Living Focus Orb + Intent Bar */}
       <section
         className="parry-surface col-span-7"
         style={{
@@ -349,7 +359,7 @@ export function FocusWorkspace({
           active={false}
           difficulty={blueprint.difficulty}
           clockText={`${String(blueprint.plannedMinutes).padStart(2, '0')}:00`}
-          subtitle={blueprint.title}
+          subtitle={resolvedTitle}
         />
 
         <div style={{ width: '100%', maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -360,13 +370,13 @@ export function FocusWorkspace({
             value={intentText}
             onChange={(e) => {
               setIntentText(e.target.value);
-              setBlueprint(parseSessionIntent(e.target.value, policies));
+              setBlueprint(parseSessionIntent(e.target.value, policies, t('focusPlanningTitle')));
             }}
             placeholder={t('focusComposerPlaceholder')}
             aria-label={t('focusComposerLabel')}
           />
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6 }}>
               {[25, 50, 90, 120].map((m) => (
                 <button
@@ -376,7 +386,8 @@ export function FocusWorkspace({
                   style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
                   onClick={() => setBlueprint({ ...blueprint, plannedMinutes: m })}
                 >
-                  {m}m
+                  {formatLocaleNumber(locale, m, 0)}
+                  {dx('minUnit')}
                 </button>
               ))}
             </div>
@@ -385,7 +396,7 @@ export function FocusWorkspace({
               type="button"
               className="parry-btn parry-btn-primary parry-btn-lg"
               data-track-id="focus-start-session"
-              onClick={() => onStartSession(blueprint)}
+              onClick={() => onStartSession({ ...blueprint, title: resolvedTitle })}
             >
               <IconPlay size={16} />
               {t('startSession')}
@@ -394,7 +405,7 @@ export function FocusWorkspace({
         </div>
       </section>
 
-      {/* Right 5 cols: 3 Session Difficulty Tiers + Policy Selector */}
+      {/* Right 5 cols: 3 Session Mode Tiers + Rule Selector */}
       <aside
         className="parry-surface-low col-span-5"
         style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}

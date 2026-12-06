@@ -7,6 +7,8 @@ import type {
   ProcessEntry,
 } from '@parry/shared';
 
+export const DESKTOP_APP_VERSION = '0.2.0';
+
 export interface CapsuleStatePayload {
   active: boolean;
   title: string;
@@ -14,12 +16,18 @@ export interface CapsuleStatePayload {
   paused: boolean;
 }
 
-export interface NativeHealth {
+export interface NativeHealthCheck {
   engine: string;
   os: string;
   arch: string;
   ready: boolean;
+  appVersion: string;
+  osVersion: string;
+  totalMemoryMb: number;
+  cpuCount: number;
 }
+
+export type NativeHealth = NativeHealthCheck;
 
 export interface BrowserAuthStart {
   state: string;
@@ -46,19 +54,71 @@ export function isNativeShell(): boolean {
   }
 }
 
-export async function nativeHealthCheck(): Promise<NativeHealth> {
-  if (isNativeShell()) {
-    try {
-      return await invoke<NativeHealth>('native_health_check');
-    } catch {
-      // fall through
-    }
+function detectFallbackOs(): { os: string; osVersion: string; arch: string } {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+  const arch = /arm64|aarch64/i.test(ua) ? 'aarch64' : 'x86_64';
+
+  if (/Windows/i.test(ua) || /Win/i.test(platform)) {
+    return {
+      os: 'windows',
+      osVersion: 'Windows 10 / 11',
+      arch,
+    };
+  }
+  if (/Mac/i.test(ua) || /Mac/i.test(platform)) {
+    return {
+      os: 'macos',
+      osVersion: 'macOS',
+      arch,
+    };
+  }
+  if (/Linux/i.test(ua) || /Linux/i.test(platform)) {
+    return {
+      os: 'linux',
+      osVersion: 'Linux',
+      arch,
+    };
   }
   return {
+    os: platform || 'windows',
+    osVersion: platform || 'Desktop Preview',
+    arch,
+  };
+}
+
+export async function nativeHealthCheck(): Promise<NativeHealthCheck> {
+  if (isNativeShell()) {
+    try {
+      return await invoke<NativeHealthCheck>('native_health_check');
+    } catch {
+      // fall through to browser/preview fallback
+    }
+  }
+
+  const info = detectFallbackOs();
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as unknown as { deviceMemory?: number; hardwareConcurrency?: number })
+      : {};
+  const totalMemoryMb =
+    typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0
+      ? Math.round(nav.deviceMemory * 1024)
+      : 8192;
+  const cpuCount =
+    typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0
+      ? nav.hardwareConcurrency
+      : 4;
+
+  return {
     engine: 'web-runtime',
-    os: navigator.platform || 'Windows',
-    arch: 'x64',
+    os: info.os,
+    arch: info.arch,
     ready: true,
+    appVersion: DESKTOP_APP_VERSION,
+    osVersion: info.osVersion,
+    totalMemoryMb,
+    cpuCount,
   };
 }
 
@@ -247,7 +307,7 @@ export async function checkForNativeUpdate(): Promise<UpdateInfo | null> {
     return {
       available: true,
       version: update.version,
-      notes: update.body || 'Stability and process shield improvements.',
+      notes: update.body || 'Calm focus and stability improvements.',
       install: async (onProgress) => {
         let downloaded = 0;
         let total = 0;

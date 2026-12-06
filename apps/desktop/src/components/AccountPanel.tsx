@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   IconClose,
@@ -6,17 +6,20 @@ import {
   IconExternal,
   IconTrash,
   IconUser,
+  TOS_VERSION,
   createUserWithEmailAndPassword,
   deleteDoc,
   deleteUser,
   doc,
+  ensureUserProfile,
   getDoc,
   getFirebaseAuth,
   getFirebaseDb,
   googleProvider,
+  googleSwitchAccountProvider,
+  mapFirebaseError,
   purgeUserTelemetry,
   sendEmailVerification,
-  setDoc,
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -28,10 +31,12 @@ import {
   type SessionDifficulty,
   type SyncQueueState,
   type ThemeMode,
-  type TranslationKey,
+  type TranslateFn,
   type User,
 } from '@parry/shared';
 import { isNativeShell, listenBrowserAuthCallback, startBrowserAuthFlow } from '../bridge';
+import { createDesktopExtraTranslator } from '../desktopI18n';
+import { recordDesktopError } from '../stats';
 
 interface AccountPanelProps {
   open: boolean;
@@ -44,7 +49,7 @@ interface AccountPanelProps {
   syncEnabled: boolean;
   syncState: SyncQueueState;
   analyticsConsent: boolean;
-  t: (key: TranslationKey) => string;
+  t: TranslateFn;
   onClose: () => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeDefaultDifficulty: (d: SessionDifficulty) => void;
@@ -52,6 +57,36 @@ interface AccountPanelProps {
   onToggleAnalytics: (next: boolean) => void;
   onExportJson: () => void;
   onContinueLocally: () => void;
+  onProfileUpdated?: (patch: { displayName?: string; photoURL?: string | null }) => void;
+}
+
+function getPlanLabel(plan: PlanTier, t: TranslateFn): string {
+  switch (plan) {
+    case 'pro_monthly':
+      return t('planProMonthly');
+    case 'pro_yearly':
+      return t('planProYearly');
+    case 'lifetime_vip':
+      return t('planLifetime');
+    default:
+      return t('planFree');
+  }
+}
+
+function localTosExtras(): { tosAcceptedVersion?: string; tosAcceptedAt?: string } {
+  try {
+    const ver = localStorage.getItem('parry_tos_version');
+    const at = localStorage.getItem('parry_tos_accepted_at');
+    if (ver === TOS_VERSION) {
+      return {
+        tosAcceptedVersion: ver,
+        ...(at ? { tosAcceptedAt: at } : {}),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {};
 }
 
 export function AccountPanel({
@@ -73,13 +108,16 @@ export function AccountPanel({
   onToggleAnalytics,
   onExportJson,
   onContinueLocally,
+  onProfileUpdated,
 }: AccountPanelProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [waitingBrowser, setWaitingBrowser] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<'info' | 'danger'>('info');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Full profile customization state
@@ -96,6 +134,23 @@ export function AccountPanel({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
+  const showError = (err: unknown, source: string) => {
+    const rawCode =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (rawCode.toLowerCase() === 'auth/requires-recent-login') {
+      setStatusTone('danger');
+      setStatusMsg(dx('reauthRequired'));
+      recordDesktopError(source, 'auth/requires-recent-login');
+      return;
+    }
+    const mapped = mapFirebaseError(err, t);
+    setStatusTone('danger');
+    setStatusMsg(mapped.message);
+    recordDesktopError(source, mapped.code);
+  };
+
   // Listen for parry://auth-callback from native loopback/deep-link
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -106,10 +161,24 @@ export function AccountPanel({
       setStatusMsg(null);
       try {
         const cred = GoogleAuthProvider.credential(payload.idToken);
-        await signInWithCredential(getFirebaseAuth(), cred);
+        const result = await signInWithCredential(getFirebaseAuth(), cred);
+        const ensureRes = await ensureUserProfile(getFirebaseDb(), result.user, {
+          theme,
+          accent,
+          locale,
+          defaultDifficulty,
+          ...localTosExtras(),
+        });
+        if (!ensureRes.ok && ensureRes.permissionDenied) {
+          setStatusTone('danger');
+          setStatusMsg(mapFirebaseError(ensureRes.error, t).message);
+        }
         onClose();
       } catch (err) {
-        setStatusMsg(err instanceof Error ? err.message : 'Browser sign-in could not be completed.');
+        const mapped = mapFirebaseError(err, t);
+        setStatusTone('danger');
+        setStatusMsg(mapped.message);
+        recordDesktopError('auth-browser', mapped.code);
       } finally {
         setBusy(false);
       }
@@ -119,7 +188,7 @@ export function AccountPanel({
     return () => {
       unlisten?.();
     };
-  }, [onClose]);
+  }, [accent, defaultDifficulty, locale, onClose, t, theme]);
 
   // Load user customization profile when opened
   useEffect(() => {
@@ -141,27 +210,38 @@ export function AccountPanel({
   if (!open) return null;
 
   const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setStatusMsg(null);
     try {
-      if (mode === 'signin') {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
-      } else {
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cred =
+        mode === 'signin'
+          ? await signInWithEmailAndPassword(auth, email.trim(), password)
+          : await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const res = await ensureUserProfile(db, cred.user, {
+        theme,
+        accent,
+        locale,
+        defaultDifficulty,
+        ...localTosExtras(),
+      });
+      if (!res.ok && res.permissionDenied) {
+        setStatusTone('danger');
+        setStatusMsg(mapFirebaseError(res.error, t).message);
       }
       setEmail('');
       setPassword('');
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Authentication failed');
+      showError(err, 'auth-email');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleBrowserGoogleAuth = async () => {
+  const handleBrowserGoogleAuth = async (switchAccount = false) => {
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -169,13 +249,28 @@ export function AccountPanel({
         const started = await startBrowserAuthFlow('https://parry-focus.web.app');
         if (started) {
           setWaitingBrowser(true);
-          setStatusMsg('Waiting for Google sign-in in your default browser...');
+          setStatusTone('info');
+          setStatusMsg(dx('waitingBrowser'));
           return;
         }
       }
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(
+        auth,
+        switchAccount ? googleSwitchAccountProvider : googleProvider,
+      );
+      const res = await ensureUserProfile(db, cred.user, {
+        theme,
+        accent,
+        locale,
+        defaultDifficulty,
+        ...localTosExtras(),
+      });
+      if (!res.ok && res.permissionDenied) {
+        setStatusTone('danger');
+        setStatusMsg(mapFirebaseError(res.error, t).message);
+      }
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Google sign-in failed');
+      showError(err, 'auth-google');
     } finally {
       setBusy(false);
     }
@@ -187,29 +282,38 @@ export function AccountPanel({
     setBusy(true);
     setStatusMsg(null);
     try {
-      const cleanHandle = handle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 28);
-      await setDoc(
-        doc(getFirebaseDb(), 'users', user.uid),
-        {
-          email: user.email,
-          displayName: displayName.trim() || user.email?.split('@')[0] || 'Member',
-          handle: cleanHandle,
-          bio: bio.trim().slice(0, 140),
-          theme,
-          accent,
-          locale,
-          defaultDifficulty,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true },
-      );
+      const cleanHandle = handle
+        .trim()
+        .replace(/^@+/, '')
+        .replace(/[^a-zA-Z0-9_.-]/g, '')
+        .slice(0, 28);
+      const nextDisplayName =
+        displayName.trim() || user.email?.split('@')[0] || dx('memberFallback');
+
+      const res = await ensureUserProfile(db, user, {
+        displayName: nextDisplayName,
+        handle: cleanHandle,
+        bio: bio.trim().slice(0, 140),
+        theme,
+        accent,
+        locale,
+        defaultDifficulty,
+      });
+
+      if (!res.ok) {
+        showError(res.error, 'profile-save');
+        return;
+      }
+
       if (displayName.trim()) {
         await updateProfile(user, { displayName: displayName.trim() }).catch(() => {});
       }
       setHandle(cleanHandle);
-      setStatusMsg('Account preferences saved.');
+      onProfileUpdated?.({ displayName: nextDisplayName });
+      setStatusTone('info');
+      setStatusMsg(dx('profileSaved'));
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Could not save profile.');
+      showError(err, 'profile-save');
     } finally {
       setBusy(false);
     }
@@ -231,6 +335,7 @@ export function AccountPanel({
   const handleSaveAvatar = async () => {
     if (!user || !cropSrc || !canvasRef.current || !imgRef.current) return;
     setBusy(true);
+    setStatusMsg(null);
     try {
       const ctx = canvasRef.current.getContext('2d');
       if (!ctx) return;
@@ -252,16 +357,20 @@ export function AccountPanel({
       ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, size, size);
       ctx.restore();
       const dataUrl = canvasRef.current.toDataURL('image/webp', 0.82);
-      await setDoc(
-        doc(getFirebaseDb(), 'users', user.uid),
-        { photoURL: dataUrl, updatedAt: new Date().toISOString() },
-        { merge: true },
-      );
+
+      const res = await ensureUserProfile(db, user, { photoURL: dataUrl });
+      if (!res.ok) {
+        showError(res.error, 'avatar-save');
+        return;
+      }
+
       setPhotoURL(dataUrl);
       setCropSrc(null);
-      setStatusMsg('Profile photo updated.');
+      onProfileUpdated?.({ photoURL: dataUrl });
+      setStatusTone('info');
+      setStatusMsg(dx('avatarSaved'));
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Could not save photo.');
+      showError(err, 'avatar-save');
     } finally {
       setBusy(false);
     }
@@ -271,13 +380,11 @@ export function AccountPanel({
     if (!user) return;
     setBusy(true);
     try {
-      await setDoc(
-        doc(getFirebaseDb(), 'users', user.uid),
-        { sessionVersion: Date.now(), updatedAt: new Date().toISOString() },
-        { merge: true },
-      );
+      await ensureUserProfile(db, user, { sessionVersion: Date.now() });
       await signOut(auth);
       onClose();
+    } catch (err) {
+      showError(err, 'signout-all');
     } finally {
       setBusy(false);
     }
@@ -289,12 +396,12 @@ export function AccountPanel({
     setStatusMsg(null);
     try {
       await purgeUserTelemetry(user.uid);
-      await deleteDoc(doc(getFirebaseDb(), 'users', user.uid));
+      await deleteDoc(doc(db, 'users', user.uid)).catch(() => {});
       await deleteUser(user);
       setConfirmDelete(false);
       onClose();
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Please sign in again before deleting your account.');
+      showError(err, 'delete-account');
     } finally {
       setBusy(false);
     }
@@ -340,14 +447,25 @@ export function AccountPanel({
             className="parry-btn parry-btn-ghost"
             style={{ width: 34, height: 34, padding: 0 }}
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('closeLabel')}
           >
             <IconClose size={16} />
           </button>
         </div>
 
         {statusMsg && (
-          <div className="parry-surface-low" style={{ padding: 12, borderRadius: 10, fontSize: 12.5, color: 'var(--accent)' }}>
+          <div
+            className="parry-surface-low"
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              fontSize: 12.5,
+              lineHeight: 1.5,
+              color: statusTone === 'danger' ? 'var(--status-danger)' : 'var(--accent-text)',
+              borderColor:
+                statusTone === 'danger' ? 'var(--status-danger)' : 'var(--accent-border)',
+            }}
+          >
             {statusMsg}
           </div>
         )}
@@ -359,14 +477,14 @@ export function AccountPanel({
               disabled={busy}
               className="parry-btn parry-btn-primary parry-btn-lg"
               data-track-id="desktop-browser-google-auth"
-              onClick={() => void handleBrowserGoogleAuth()}
+              onClick={() => void handleBrowserGoogleAuth(false)}
             >
               <IconExternal size={15} />
-              {waitingBrowser ? 'Waiting for browser...' : 'Continue with Browser (Google)'}
+              {waitingBrowser ? dx('waitingBrowser') : t('continueWithGoogle')}
             </button>
 
             <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--ink-2)' }}>
-              Or sign in directly with email and password
+              {dx('orEmailPassword')}
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
@@ -427,9 +545,16 @@ export function AccountPanel({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Card */}
-            <div className="parry-surface-low" style={{ padding: 16, borderRadius: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div
+              className="parry-surface-low"
+              style={{ padding: 16, borderRadius: 14, display: 'flex', alignItems: 'center', gap: 12 }}
+            >
               {photoURL ? (
-                <img src={photoURL} alt="" style={{ width: 48, height: 48, borderRadius: 9999, objectFit: 'cover' }} />
+                <img
+                  src={photoURL}
+                  alt=""
+                  style={{ width: 48, height: 48, borderRadius: 9999, objectFit: 'cover' }}
+                />
               ) : (
                 <div
                   style={{
@@ -437,7 +562,7 @@ export function AccountPanel({
                     height: 48,
                     borderRadius: 9999,
                     backgroundColor: 'var(--accent-tonal)',
-                    color: 'var(--accent)',
+                    color: 'var(--accent-text)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -452,13 +577,14 @@ export function AccountPanel({
                   {displayName || user.email}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {handle ? `@${handle} · ` : ''}{user.email}
+                  {handle ? `@${handle} · ` : ''}
+                  {user.email}
                 </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                   <span className={`parry-badge ${user.emailVerified ? 'parry-badge-active' : 'parry-badge-warn'}`}>
                     {user.emailVerified ? t('verified') : t('unverified')}
                   </span>
-                  <span className="parry-badge parry-badge-accent">{plan}</span>
+                  <span className="parry-badge parry-badge-accent">{getPlanLabel(plan, t)}</span>
                 </div>
               </div>
             </div>
@@ -470,9 +596,13 @@ export function AccountPanel({
                 className="parry-btn"
                 onClick={async () => {
                   setBusy(true);
+                  setStatusMsg(null);
                   try {
                     await sendEmailVerification(user);
-                    setStatusMsg('Verification email sent.');
+                    setStatusTone('info');
+                    setStatusMsg(dx('verificationSent'));
+                  } catch (err) {
+                    showError(err, 'verify-email');
                   } finally {
                     setBusy(false);
                   }
@@ -483,13 +613,17 @@ export function AccountPanel({
             )}
 
             {/* Profile Customization Form */}
-            <form onSubmit={handleSaveProfile} className="parry-surface-low" style={{ padding: 14, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600 }}>Profile customization</div>
+            <form
+              onSubmit={handleSaveProfile}
+              className="parry-surface-low"
+              style={{ padding: 14, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{dx('profileSection')}</div>
               <input
                 type="text"
                 data-no-track="true"
                 className="parry-input"
-                placeholder="Display name"
+                placeholder={dx('displayNamePlaceholder')}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
               />
@@ -497,7 +631,7 @@ export function AccountPanel({
                 type="text"
                 data-no-track="true"
                 className="parry-input tabular"
-                placeholder="@handle"
+                placeholder={dx('handlePlaceholder')}
                 value={handle}
                 onChange={(e) => setHandle(e.target.value)}
               />
@@ -505,7 +639,7 @@ export function AccountPanel({
                 type="text"
                 data-no-track="true"
                 className="parry-input"
-                placeholder="Focus role or short bio"
+                placeholder={dx('bioPlaceholder')}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
               />
@@ -514,41 +648,60 @@ export function AccountPanel({
                 <select
                   data-no-track="true"
                   className="parry-select"
+                  aria-label={t('appearanceTitle')}
                   value={theme}
                   onChange={(e) => onChangeTheme(e.target.value as ThemeMode)}
                 >
-                  <option value="dark">Obsidian Dark</option>
-                  <option value="light">Alabaster Light</option>
-                  <option value="system">System</option>
+                  <option value="dark">{t('themeDark')}</option>
+                  <option value="light">{t('themeLight')}</option>
+                  <option value="system">{dx('themeSystem')}</option>
                 </select>
                 <select
                   data-no-track="true"
                   className="parry-select"
+                  aria-label={t('difficultyLabel')}
                   value={defaultDifficulty}
                   onChange={(e) => onChangeDefaultDifficulty(e.target.value as SessionDifficulty)}
                 >
-                  <option value="standard">Default: Standard</option>
-                  <option value="timeout">Default: Timeout</option>
-                  <option value="deep_focus">Default: Deep Focus</option>
+                  <option value="standard">{t('difficultyStandard')}</option>
+                  <option value="timeout">{t('difficultyTimeout')}</option>
+                  <option value="deep_focus">{t('difficultyDeepFocus')}</option>
                 </select>
               </div>
 
               <button type="submit" disabled={busy} className="parry-btn parry-btn-tonal">
-                Save profile
+                {dx('saveProfile')}
               </button>
             </form>
 
             {/* Interactive Canvas Avatar Crop Studio */}
-            <div className="parry-surface-low" style={{ padding: 14, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              className="parry-surface-low"
+              style={{ padding: 14, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
               <div style={{ fontSize: 12.5, fontWeight: 600 }}>{t('avatarStudioTitle')}</div>
-              <input type="file" accept="image/*" onChange={handleAvatarFile} />
+              <input
+                type="file"
+                accept="image/*"
+                aria-label={t('uploadAvatar')}
+                onChange={handleAvatarFile}
+              />
               {cropSrc && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ width: 120, height: 120, borderRadius: 9999, overflow: 'hidden', margin: '0 auto', border: '1px solid var(--hairline-strong)' }}>
+                  <div
+                    style={{
+                      width: 120,
+                      height: 120,
+                      borderRadius: 9999,
+                      overflow: 'hidden',
+                      margin: '0 auto',
+                      border: '1px solid var(--hairline-strong)',
+                    }}
+                  >
                     <img
                       ref={imgRef}
                       src={cropSrc}
-                      alt="Crop preview"
+                      alt={t('avatarStudioTitle')}
                       style={{
                         width: '100%',
                         height: '100%',
@@ -558,20 +711,47 @@ export function AccountPanel({
                     />
                   </div>
                   <label style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                    Zoom
-                    <input type="range" min={1} max={2.5} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: '100%' }} />
+                    {dx('zoomLabel')}
+                    <input
+                      type="range"
+                      min={1}
+                      max={2.5}
+                      step={0.05}
+                      value={zoom}
+                      onChange={(e) => setZoom(Number(e.target.value))}
+                      style={{ width: '100%' }}
+                    />
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     <label style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                      Pan X
-                      <input type="range" min={-100} max={100} value={panX} onChange={(e) => setPanX(Number(e.target.value))} style={{ width: '100%' }} />
+                      {dx('panXLabel')}
+                      <input
+                        type="range"
+                        min={-100}
+                        max={100}
+                        value={panX}
+                        onChange={(e) => setPanX(Number(e.target.value))}
+                        style={{ width: '100%' }}
+                      />
                     </label>
                     <label style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                      Pan Y
-                      <input type="range" min={-100} max={100} value={panY} onChange={(e) => setPanY(Number(e.target.value))} style={{ width: '100%' }} />
+                      {dx('panYLabel')}
+                      <input
+                        type="range"
+                        min={-100}
+                        max={100}
+                        value={panY}
+                        onChange={(e) => setPanY(Number(e.target.value))}
+                        style={{ width: '100%' }}
+                      />
                     </label>
                   </div>
-                  <button type="button" disabled={busy} className="parry-btn parry-btn-primary" onClick={() => void handleSaveAvatar()}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="parry-btn parry-btn-primary"
+                    onClick={() => void handleSaveAvatar()}
+                  >
                     {t('saveAvatar')}
                   </button>
                 </div>
@@ -584,49 +764,114 @@ export function AccountPanel({
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 500 }}>{t('cloudSync')}</div>
                 <div className="tabular" style={{ fontSize: 12, color: 'var(--ink-2)' }}>
-                  {syncState.pendingCount === 0 ? t('syncedZeroPending') : `${syncState.pendingCount} ${t('pendingUpdates')}`}
+                  {syncState.pendingCount === 0
+                    ? t('syncedZeroPending')
+                    : `${syncState.pendingCount} ${t('pendingUpdates')}`}
                 </div>
               </div>
-              <button type="button" role="switch" aria-checked={syncEnabled} data-checked={syncEnabled} className="parry-switch" onClick={() => onToggleSync(!syncEnabled)}>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={syncEnabled}
+                aria-label={t('cloudSync')}
+                data-checked={syncEnabled}
+                className="parry-switch"
+                onClick={() => onToggleSync(!syncEnabled)}
+              >
                 <span className="parry-switch-thumb" />
               </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 500 }}>Allow interaction diagnostics</div>
-              <button type="button" role="switch" aria-checked={analyticsConsent} data-checked={analyticsConsent} className="parry-switch" onClick={() => onToggleAnalytics(!analyticsConsent)}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 500 }}>{t('privacyDiagnostics')}</div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={analyticsConsent}
+                aria-label={t('privacyDiagnostics')}
+                data-checked={analyticsConsent}
+                className="parry-switch"
+                onClick={() => onToggleAnalytics(!analyticsConsent)}
+              >
                 <span className="parry-switch-thumb" />
               </button>
             </div>
 
             {/* Sovereignty Controls */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: '1px solid var(--hairline)' }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                paddingTop: 10,
+                borderTop: '1px solid var(--hairline)',
+              }}
+            >
               <button type="button" className="parry-btn" onClick={onExportJson}>
                 <IconDownload size={15} />
-                Export my data (JSON)
+                {t('exportJson')}
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button type="button" className="parry-btn" onClick={async () => { await signOut(auth); onClose(); }}>
+                <button
+                  type="button"
+                  className="parry-btn"
+                  onClick={async () => {
+                    await signOut(auth);
+                    onClose();
+                  }}
+                >
                   {t('signOut')}
                 </button>
-                <button type="button" className="parry-btn" disabled={busy} onClick={() => void handleSignOutAll()}>
-                  Sign out all
+                <button
+                  type="button"
+                  className="parry-btn"
+                  disabled={busy}
+                  onClick={() => void handleSignOutAll()}
+                >
+                  {dx('signOutAll')}
                 </button>
               </div>
+              <button
+                type="button"
+                className="parry-btn parry-btn-ghost"
+                disabled={busy}
+                onClick={() => void handleBrowserGoogleAuth(true)}
+              >
+                {t('switchAccount')}
+              </button>
 
               {!confirmDelete ? (
-                <button type="button" className="parry-btn parry-btn-danger" onClick={() => setConfirmDelete(true)}>
+                <button
+                  type="button"
+                  className="parry-btn parry-btn-danger"
+                  onClick={() => setConfirmDelete(true)}
+                >
                   <IconTrash size={15} />
                   {t('deleteAccount')}
                 </button>
               ) : (
-                <div className="parry-surface-low" style={{ padding: 12, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 12.5, color: 'var(--status-danger)' }}>{t('deleteAccountConfirm')}</div>
+                <div
+                  className="parry-surface-low"
+                  style={{ padding: 12, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+                >
+                  <div style={{ fontSize: 12.5, color: 'var(--status-danger)' }}>
+                    {t('deleteAccountConfirm')}
+                  </div>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" disabled={busy} className="parry-btn parry-btn-danger" style={{ flex: 1 }} onClick={() => void handleDeleteAccount()}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="parry-btn parry-btn-danger"
+                      style={{ flex: 1 }}
+                      onClick={() => void handleDeleteAccount()}
+                    >
                       {t('deleteAccount')}
                     </button>
-                    <button type="button" className="parry-btn" onClick={() => setConfirmDelete(false)}>
+                    <button
+                      type="button"
+                      className="parry-btn"
+                      onClick={() => setConfirmDelete(false)}
+                    >
                       {t('previousStep')}
                     </button>
                   </div>

@@ -5,17 +5,20 @@ import {
   IconRefresh,
   IconShield,
   IconTrash,
+  formatLocaleNumber,
   type EnforcementPolicy,
+  type Locale,
   type ProcessEntry,
   type SessionDifficulty,
-  type TranslationKey,
+  type TranslateFn,
 } from '@parry/shared';
 
 interface PoliciesViewProps {
   policies: EnforcementPolicy[];
   processes: ProcessEntry[];
   scanning: boolean;
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onSavePolicy: (policy: EnforcementPolicy) => void;
   onDeletePolicy: (id: string) => void;
   onScanProcesses: () => void;
@@ -25,6 +28,7 @@ export function PoliciesView({
   policies,
   processes,
   scanning,
+  locale,
   t,
   onSavePolicy,
   onDeletePolicy,
@@ -33,8 +37,10 @@ export function PoliciesView({
   const [selectedId, setSelectedId] = useState<string>(policies[0]?.id ?? '');
   const active = policies.find((p) => p.id === selectedId) ?? policies[0];
 
-  const [draftName, setDraftName] = useState(active?.name ?? 'Custom Policy');
-  const [draftDifficulty, setDraftDifficulty] = useState<SessionDifficulty>(active?.difficulty ?? 'timeout');
+  const [draftName, setDraftName] = useState(active?.name ?? t('createPolicy'));
+  const [draftDifficulty, setDraftDifficulty] = useState<SessionDifficulty>(
+    active?.difficulty ?? 'timeout',
+  );
   const [draftProcs, setDraftProcs] = useState((active?.blockedProcesses ?? []).join(', '));
   const [draftRec, setDraftRec] = useState(active?.recoveryIntervalSec ?? 300);
 
@@ -49,7 +55,7 @@ export function PoliciesView({
   const handleCreate = () => {
     const created: EnforcementPolicy = {
       id: `pol-${Date.now()}`,
-      name: 'New Policy',
+      name: t('createPolicy'),
       difficulty: 'timeout',
       blockedProcesses: ['Discord.exe', 'Steam.exe'],
       waitingRoomSec: 6,
@@ -66,7 +72,7 @@ export function PoliciesView({
     if (!active) return;
     onSavePolicy({
       ...active,
-      name: draftName.trim() || 'Enforcement Policy',
+      name: draftName.trim() || t('policyLabel'),
       difficulty: draftDifficulty,
       blockedProcesses: draftProcs
         .split(',')
@@ -80,10 +86,20 @@ export function PoliciesView({
 
   return (
     <div className="parry-grid-12 parry-enter">
-      <section className="parry-surface col-span-7" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <section
+        className="parry-surface col-span-7"
+        style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>{t('policiesTitle')}</h2>
-          <button type="button" className="parry-btn parry-btn-tonal" data-track-id="policies-create" onClick={handleCreate}>
+          <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>
+            {t('policiesTitle')}
+          </h2>
+          <button
+            type="button"
+            className="parry-btn parry-btn-tonal"
+            data-track-id="policies-create"
+            onClick={handleCreate}
+          >
             <IconPlus size={15} />
             {t('createPolicy')}
           </button>
@@ -164,7 +180,11 @@ export function PoliciesView({
 
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8 }}>
               {policies.length > 1 ? (
-                <button type="button" className="parry-btn parry-btn-danger" onClick={() => onDeletePolicy(active.id)}>
+                <button
+                  type="button"
+                  className="parry-btn parry-btn-danger"
+                  onClick={() => onDeletePolicy(active.id)}
+                >
                   <IconTrash size={15} />
                   {t('deletePolicy')}
                 </button>
@@ -179,8 +199,11 @@ export function PoliciesView({
         )}
       </section>
 
-      <aside className="parry-surface-low col-span-5" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <aside
+        className="parry-surface-low col-span-5"
+        style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
             <IconCpu size={18} />
             <span>{t('processShieldTitle')}</span>
@@ -199,7 +222,15 @@ export function PoliciesView({
         </div>
 
         {processes.length === 0 ? (
-          <div style={{ padding: 20, borderRadius: 14, border: '1px dashed var(--hairline-strong)', color: 'var(--ink-2)', fontSize: 13 }}>
+          <div
+            style={{
+              padding: 20,
+              borderRadius: 14,
+              border: '1px dashed var(--hairline-strong)',
+              color: 'var(--ink-2)',
+              fontSize: 13,
+            }}
+          >
             {t('noProcessesScanned')}
           </div>
         ) : (
@@ -223,7 +254,7 @@ export function PoliciesView({
                     {proc.name}
                   </div>
                   <div className="tabular" style={{ fontSize: 11, color: 'var(--ink-2)' }}>
-                    PID {proc.pid} · {proc.memoryMb} MB
+                    {formatLocaleNumber(locale, proc.memoryMb, 1)} MB
                   </div>
                 </div>
                 <span className={`parry-badge ${proc.shielded ? 'parry-badge-warn' : 'parry-badge-active'}`}>

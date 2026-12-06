@@ -1,20 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   IconCheck,
   IconCpu,
   IconShield,
   ParryMark,
+  formatLocaleNumber,
   type EnforcementPolicy,
+  type Locale,
   type ProcessEntry,
-  type TranslationKey,
+  type TranslateFn,
 } from '@parry/shared';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 
 interface WalkthroughModalProps {
   open: boolean;
   isSignedIn: boolean;
   processes: ProcessEntry[];
   baselinePolicy: EnforcementPolicy;
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onScanProcesses: () => void;
   onUpdateBaseline: (blocked: string[]) => void;
   onOpenAuth: () => void;
@@ -27,6 +31,7 @@ export function WalkthroughModal({
   isSignedIn,
   processes,
   baselinePolicy,
+  locale,
   t,
   onScanProcesses,
   onUpdateBaseline,
@@ -34,8 +39,13 @@ export function WalkthroughModal({
   onStepChange,
   onFinish,
 }: WalkthroughModalProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [step, setStep] = useState(1);
   const [procText, setProcText] = useState(baselinePolicy.blockedProcesses.join(', '));
+
+  useEffect(() => {
+    setProcText(baselinePolicy.blockedProcesses.join(', '));
+  }, [baselinePolicy.id, baselinePolicy.blockedProcesses]);
 
   if (!open) return null;
 
@@ -65,7 +75,7 @@ export function WalkthroughModal({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <ParryMark size={22} />
             <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-2)' }}>
-              {step} / 4
+              {formatLocaleNumber(locale, step, 0)} / {formatLocaleNumber(locale, 4, 0)}
             </span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -109,7 +119,7 @@ export function WalkthroughModal({
                 {t('scanProcesses')}
               </button>
               <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
-                {processes.length} processes detected
+                {formatLocaleNumber(locale, processes.length, 0)} {dx('appsDetected')}
               </span>
             </div>
           </div>
@@ -132,16 +142,28 @@ export function WalkthroughModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 19 }}>{t('walkthroughStep4Title')}</h2>
             <p style={{ margin: 0, color: 'var(--ink-2)', fontSize: 13.5 }}>{t('walkthroughStep4Desc')}</p>
-            <div className="parry-surface-low" style={{ padding: 14, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+            <div
+              className="parry-surface-low"
+              style={{ padding: 14, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <IconShield size={15} />
-                <span>{t('navFocus')} · {t('navPolicies')} · {t('navTelemetry')}</span>
+                <span>
+                  {t('navFocus')} · {t('navPolicies')} · {t('navTelemetry')}
+                </span>
               </div>
             </div>
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid var(--hairline)' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            paddingTop: 8,
+            borderTop: '1px solid var(--hairline)',
+          }}
+        >
           <button
             type="button"
             className="parry-btn parry-btn-ghost"

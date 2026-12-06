@@ -1,27 +1,29 @@
-/* PARRY Platform — Obsidian Titanium & Alabaster Studio Design System */
+/* PARRY Platform — Obsidian Cinema & Alabaster Studio Design System */
 
 :root,
 [data-theme='dark'] {
   --canvas: #090a0d;
-  --s-low: #111318;
-  --s: #181b22;
-  --s-high: #222630;
+  --s-low: #101217;
+  --s: #171a21;
+  --s-high: #21252f;
   --ink: #f5f7fa;
-  --ink-2: #8e96a8;
+  --ink-2: #9ba3b4;
   --hairline: rgba(255, 255, 255, 0.08);
-  --hairline-strong: rgba(255, 255, 255, 0.14);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
 
   --accent: #3b82f6;
   --accent-hover: #60a5fa;
-  --accent-tonal: rgba(59, 130, 246, 0.14);
+  --accent-tonal: rgba(59, 130, 246, 0.16);
   --accent-ink: #ffffff;
+  --accent-text: #93c5fd;
+  --accent-border: rgba(96, 165, 250, 0.32);
 
   --status-active: #10b981;
-  --status-active-tonal: rgba(16, 185, 129, 0.14);
+  --status-active-tonal: rgba(16, 185, 129, 0.16);
   --status-warn: #f59e0b;
-  --status-warn-tonal: rgba(245, 158, 11, 0.14);
+  --status-warn-tonal: rgba(245, 158, 11, 0.16);
   --status-danger: #ef4444;
-  --status-danger-tonal: rgba(239, 68, 68, 0.14);
+  --status-danger-tonal: rgba(239, 68, 68, 0.16);
 
   --radius-outer: 24px;
   --radius-mid: 16px;
@@ -35,30 +37,31 @@
   --spring-fluid: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-effect: cubic-bezier(0.2, 0, 0, 1);
 
-  --font-sans: 'Inter', -apple-system, 'SF Pro Text', 'Segoe UI', 'Hiragino Sans',
-    'Yu Gothic UI', 'Malgun Gothic', 'Microsoft YaHei', sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 [data-theme='light'] {
-  --canvas: #f5f6f8;
+  --canvas: #f6f7f9;
   --s-low: #eceef2;
   --s: #ffffff;
   --s-high: #e2e6ee;
   --ink: #0f172a;
   --ink-2: #475569;
-  --hairline: rgba(15, 23, 42, 0.08);
-  --hairline-strong: rgba(15, 23, 42, 0.15);
+  --hairline: rgba(15, 23, 42, 0.09);
+  --hairline-strong: rgba(15, 23, 42, 0.16);
 
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-tonal: rgba(37, 99, 235, 0.12);
   --accent-ink: #ffffff;
+  --accent-text: #1d4ed8;
+  --accent-border: rgba(37, 99, 235, 0.24);
 
   --status-active: #059669;
   --status-active-tonal: rgba(5, 150, 105, 0.12);
-  --status-warn: #d97706;
-  --status-warn-tonal: rgba(217, 119, 6, 0.12);
+  --status-warn: #b45309;
+  --status-warn-tonal: rgba(217, 119, 6, 0.14);
   --status-danger: #dc2626;
   --status-danger-tonal: rgba(220, 38, 38, 0.12);
 }
@@ -66,52 +69,69 @@
 [data-accent='blue'] {
   --accent: #3b82f6;
   --accent-hover: #60a5fa;
-  --accent-tonal: rgba(59, 130, 246, 0.14);
+  --accent-tonal: rgba(59, 130, 246, 0.16);
   --accent-ink: #ffffff;
+  --accent-text: #93c5fd;
+  --accent-border: rgba(96, 165, 250, 0.32);
 }
 [data-theme='light'][data-accent='blue'] {
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-tonal: rgba(37, 99, 235, 0.12);
+  --accent-ink: #ffffff;
+  --accent-text: #1d4ed8;
+  --accent-border: rgba(37, 99, 235, 0.24);
 }
 
 [data-accent='monochrome'] {
   --accent: #f5f7fa;
   --accent-hover: #e2e8f0;
-  --accent-tonal: rgba(245, 247, 250, 0.12);
+  --accent-tonal: rgba(245, 247, 250, 0.14);
   --accent-ink: #090a0d;
+  --accent-text: #f5f7fa;
+  --accent-border: rgba(245, 247, 250, 0.28);
 }
 [data-theme='light'][data-accent='monochrome'] {
   --accent: #111318;
   --accent-hover: #1e293b;
   --accent-tonal: rgba(17, 19, 24, 0.1);
   --accent-ink: #ffffff;
+  --accent-text: #111318;
+  --accent-border: rgba(17, 19, 24, 0.22);
 }
 
 [data-accent='emerald'] {
   --accent: #10b981;
   --accent-hover: #34d399;
-  --accent-tonal: rgba(16, 185, 129, 0.14);
+  --accent-tonal: rgba(16, 185, 129, 0.16);
   --accent-ink: #052e16;
+  --accent-text: #6ee7b7;
+  --accent-border: rgba(52, 211, 153, 0.32);
 }
 [data-theme='light'][data-accent='emerald'] {
   --accent: #059669;
   --accent-hover: #047857;
   --accent-tonal: rgba(5, 150, 105, 0.12);
   --accent-ink: #ffffff;
+  --accent-text: #047857;
+  --accent-border: rgba(5, 150, 105, 0.26);
 }
 
 [data-accent='crimson'] {
   --accent: #ef4444;
   --accent-hover: #f87171;
-  --accent-tonal: rgba(239, 68, 68, 0.14);
+  --accent-tonal: rgba(239, 68, 68, 0.16);
   --accent-ink: #ffffff;
+  --accent-text: #fca5a5;
+  --accent-border: rgba(248, 113, 113, 0.32);
 }
 [data-theme='light'][data-accent='crimson'] {
   --accent: #dc2626;
   --accent-hover: #b91c1c;
   --accent-tonal: rgba(220, 38, 38, 0.12);
   --accent-ink: #ffffff;
+  --accent-text: #b91c1c;
+  --accent-border: rgba(220, 38, 38, 0.24);
 }
 
 *,
@@ -124,6 +144,8 @@ html,
 body {
   margin: 0;
   padding: 0;
+  max-width: 100%;
+  overflow-x: clip;
   background-color: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -134,7 +156,8 @@ body {
 }
 
 .display-tight {
-  letter-spacing: -0.04em;
+  font-family: var(--font-sans);
+  letter-spacing: -0.035em;
 }
 
 .tabular {
@@ -178,6 +201,43 @@ body {
   .col-span-5,
   .col-span-4 {
     grid-column: span 12 / span 12;
+  }
+}
+
+.parry-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 68px;
+  max-width: 100%;
+  padding: 8px 24px;
+}
+
+.parry-nav-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.parry-nav-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 780px) {
+  .parry-header-inner {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 8px;
+    min-height: auto;
+  }
+  .parry-nav-wrap {
+    order: 3;
+    width: 100%;
+    display: flex;
+    justify-content: flex-start;
   }
 }
 
@@ -240,13 +300,14 @@ body {
 
 .parry-btn-tonal {
   background-color: var(--accent-tonal);
-  color: var(--accent);
-  border-color: transparent;
+  color: var(--accent-text);
+  border-color: var(--accent-border);
 }
 
 .parry-btn-tonal:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.94;
   background-color: var(--accent-tonal);
+  border-color: var(--accent);
 }
 
 .parry-btn-danger {
@@ -335,6 +396,9 @@ body {
   align-items: center;
   gap: 4px;
   padding: 4px;
+  width: max-content;
+  max-width: none;
+  flex-shrink: 0;
   border-radius: var(--radius-pill);
   background-color: var(--s-low);
   border: 1px solid var(--hairline);
@@ -355,8 +419,17 @@ body {
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 160ms var(--ease-effect);
+}
+
+@media (max-width: 480px) {
+  .parry-tab-btn {
+    padding: 0 11px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
 }
 
 .parry-tab-btn[data-active='true'] {
@@ -482,8 +555,8 @@ body {
 
 .parry-badge-accent {
   background-color: var(--accent-tonal);
-  color: var(--accent);
-  border-color: transparent;
+  color: var(--accent-text);
+  border-color: var(--accent-border);
 }
 
 .parry-badge-warn {
@@ -548,7 +621,7 @@ body {
 .parry-media-frame {
   position: relative;
   overflow: hidden;
-  background-color: #090a0d;
+  background-color: var(--s-low);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-outer);
 }
@@ -587,7 +660,7 @@ body {
   transform: scale(1.12);
 }
 
-/* Calm Check-In Breathing Backdrop & Tactile Hold Ring */
+/* Calm Check-In Breathing Backdrop & Tactile Hold Controls */
 @keyframes parryCalmBreathe {
   0%, 100% {
     transform: scale(1.02);
@@ -634,6 +707,43 @@ body {
   transform: scale(0.97);
   border-radius: 14px;
   box-shadow: 0 0 0 3px var(--accent-tonal);
+}
+
+.parry-hold-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform 180ms var(--spring-fast),
+    border-radius 180ms var(--spring-fast),
+    border-color 180ms var(--ease-effect),
+    box-shadow 220ms var(--ease-effect);
+}
+
+.parry-hold-pill[data-holding='true'] {
+  transform: scale(0.985);
+  border-radius: 16px;
+  box-shadow: 0 0 0 3px var(--accent-tonal);
+}
+
+.parry-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-tonal), var(--accent));
+  opacity: 0.34;
+  transform: scaleX(var(--hold-progress, 0));
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.parry-hold-pill > :not(.parry-hold-fill) {
+  position: relative;
+  z-index: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,24 +1,37 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  COOKIE_POLICY_VERSION,
   ConsentBanner,
+  CookiePreferencesModal,
   IconCalendar,
   IconClose,
   IconFocus,
+  IconLogIn,
+  IconMaximize,
+  IconMessageSquare,
+  IconMinimize,
   IconSettings,
   IconShield,
   IconTelemetry,
   IconUser,
+  LanguageSwitcher,
   ParryAnalyticsEngine,
   ParryMark,
+  TOS_VERSION,
   applyAppearanceToDom,
   createTranslator,
   detectBrowserLocale,
   doc,
+  ensureUserProfile,
+  formatLocaleNumber,
   getDoc,
   getFirebaseAuth,
   getFirebaseDb,
+  loadCookiePreferences,
   onAuthStateChanged,
+  saveCookiePreferences,
   type AccentPreset,
+  type CookiePreferences,
   type EnforcementPolicy,
   type FocusSchedule,
   type FocusSession,
@@ -49,6 +62,8 @@ import {
   updateTrayTooltip,
   type UpdateInfo,
 } from './bridge';
+import { createDesktopExtraTranslator } from './desktopI18n';
+import { installDesktopErrorListeners, recordDesktopError } from './stats';
 import {
   isWalkthroughDone,
   loadPolicies,
@@ -66,13 +81,17 @@ import { FocusWorkspace, type ActiveSessionState } from './components/FocusWorks
 import { PoliciesView } from './components/PoliciesView';
 import { SchedulesView } from './components/SchedulesView';
 import { TelemetryView } from './components/TelemetryView';
+import { SupportView } from './components/SupportView';
 import { SettingsView } from './components/SettingsView';
 import { AccountPanel } from './components/AccountPanel';
 import { WalkthroughModal } from './components/WalkthroughModal';
 import { UpdaterToast } from './components/UpdaterToast';
+import { TermsModal } from './components/TermsModal';
 
-type DesktopTab = 'focus' | 'policies' | 'schedules' | 'telemetry' | 'settings';
+type DesktopTab = 'focus' | 'policies' | 'schedules' | 'telemetry' | 'support' | 'settings';
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const TOS_VERSION_KEY = 'parry_tos_version';
+const TOS_ACCEPTED_AT_KEY = 'parry_tos_accepted_at';
 
 export function App() {
   const isCapsuleWindow = useMemo(
@@ -94,6 +113,7 @@ export function App() {
     () => localStorage.getItem('parry_launch_startup') === 'true',
   );
   const t = useMemo(() => createTranslator(locale), [locale]);
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
 
   const [tab, setTab] = useState<DesktopTab>('focus');
   const [policies, setPolicies] = useState<EnforcementPolicy[]>(() => loadPolicies());
@@ -104,12 +124,26 @@ export function App() {
 
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanTier>('free');
   const [syncEnabled, setSyncEnabled] = useState(true);
+  const syncEnabledRef = useRef(syncEnabled);
+  syncEnabledRef.current = syncEnabled;
+
   const [syncState, setSyncState] = useState<SyncQueueState>(() => syncQueue.getState());
   const [accountOpen, setAccountOpen] = useState(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+
+  const [tosAcceptedVersion, setTosAcceptedVersion] = useState<string | null>(
+    () => localStorage.getItem(TOS_VERSION_KEY),
+  );
+  const [tosAcceptedAt, setTosAcceptedAt] = useState<string | null>(
+    () => localStorage.getItem(TOS_ACCEPTED_AT_KEY),
+  );
+  const [termsReviewOpen, setTermsReviewOpen] = useState(false);
 
   const [bootSteps, setBootSteps] = useState<BootStep[]>([
     { id: 'engine', labelKey: 'bootEngine', status: 'running' },
@@ -122,6 +156,23 @@ export function App() {
 
   const analyticsRef = useRef<ParryAnalyticsEngine | null>(null);
   const [consentState, setConsentState] = useState<boolean | null>(null);
+  const [cookieModalOpen, setCookieModalOpen] = useState(false);
+  const [cookiePrefs, setCookiePrefs] = useState<CookiePreferences>(
+    () =>
+      loadCookiePreferences() ?? {
+        essential: true,
+        preferences: true,
+        analytics: false,
+        version: COOKIE_POLICY_VERSION,
+        updatedAt: '',
+      },
+  );
+
+  // Privacy-safe global error ring buffer listeners
+  useEffect(() => {
+    if (isCapsuleWindow) return;
+    return installDesktopErrorListeners();
+  }, [isCapsuleWindow]);
 
   useEffect(() => {
     applyAppearanceToDom(theme, accent, locale);
@@ -178,28 +229,68 @@ export function App() {
     return () => window.clearInterval(id);
   }, [isCapsuleWindow]);
 
+  // Subscribe once to Auth + SyncQueue (never tear down on syncEnabled toggle)
   useEffect(() => {
     if (isCapsuleWindow) return;
     const unsubSync = syncQueue.subscribe(setSyncState);
     const unsubAuth = onAuthStateChanged(getFirebaseAuth(), async (nextUser) => {
       setUser(nextUser);
+      setAuthLoading(false);
       if (nextUser) {
+        const db = getFirebaseDb();
+        const localTosVer = localStorage.getItem(TOS_VERSION_KEY);
+        const localTosAt = localStorage.getItem(TOS_ACCEPTED_AT_KEY);
+        const tosExtra =
+          localTosVer === TOS_VERSION
+            ? {
+                tosAcceptedVersion: TOS_VERSION,
+                ...(localTosAt ? { tosAcceptedAt: localTosAt } : {}),
+              }
+            : undefined;
+
+        const ensureRes = await ensureUserProfile(db, nextUser, tosExtra);
+        if (!ensureRes.ok && ensureRes.permissionDenied) {
+          recordDesktopError('auth', 'profile-permission-denied');
+        }
+
         try {
-          const snap = await getDoc(doc(getFirebaseDb(), 'users', nextUser.uid));
+          const snap = await getDoc(doc(db, 'users', nextUser.uid));
           if (snap.exists()) {
             const data = snap.data();
             if (data.plan) setPlan(data.plan as PlanTier);
             if (data.locale) setLocale(data.locale as Locale);
             if (data.theme) setTheme(data.theme as ThemeMode);
             if (data.accent) setAccent(data.accent as AccentPreset);
-            if (data.defaultDifficulty) setDefaultDifficulty(data.defaultDifficulty as SessionDifficulty);
+            if (data.defaultDifficulty) {
+              setDefaultDifficulty(data.defaultDifficulty as SessionDifficulty);
+            }
+            if (typeof data.displayName === 'string' && data.displayName.trim()) {
+              setProfileDisplayName(data.displayName);
+            } else {
+              setProfileDisplayName(nextUser.displayName || null);
+            }
+            if (typeof data.photoURL === 'string' && data.photoURL) {
+              setProfilePhotoUrl(data.photoURL);
+            } else {
+              setProfilePhotoUrl(nextUser.photoURL || null);
+            }
+            if (data.tosAcceptedVersion === TOS_VERSION) {
+              localStorage.setItem(TOS_VERSION_KEY, TOS_VERSION);
+              setTosAcceptedVersion(TOS_VERSION);
+              if (typeof data.tosAcceptedAt === 'string' && data.tosAcceptedAt) {
+                localStorage.setItem(TOS_ACCEPTED_AT_KEY, data.tosAcceptedAt);
+                setTosAcceptedAt(data.tosAcceptedAt);
+              }
+            }
           }
         } catch {
-          // offline
+          // offline or restricted
         }
-        void syncQueue.flush(nextUser.uid, syncEnabled);
+        void syncQueue.flush(nextUser.uid, syncEnabledRef.current);
       } else {
         setPlan('free');
+        setProfileDisplayName(null);
+        setProfilePhotoUrl(null);
         syncQueue.clear();
       }
     });
@@ -207,7 +298,15 @@ export function App() {
       unsubSync();
       unsubAuth();
     };
-  }, [isCapsuleWindow, syncEnabled]);
+  }, [isCapsuleWindow]);
+
+  // Flush pending queue when re-enabling sync while signed in
+  useEffect(() => {
+    if (isCapsuleWindow) return;
+    if (user && syncEnabled) {
+      void syncQueue.flush(user.uid, true);
+    }
+  }, [isCapsuleWindow, user, syncEnabled]);
 
   // Boot sequence
   useEffect(() => {
@@ -261,9 +360,9 @@ export function App() {
     void setDeepFocusLock(locked);
     if (!activeSession) {
       void clearMonotonicSession();
-      void updateTrayTooltip('PARRY');
+      void updateTrayTooltip(t('brand'));
     }
-  }, [activeSession]);
+  }, [activeSession, t]);
 
   useEffect(() => {
     if (!activeSession || activeSession.paused || activeSession.interventionTarget) return;
@@ -299,7 +398,9 @@ export function App() {
           paused: false,
         });
         if (nextRemaining % 15 === 0 || nextRemaining <= 60) {
-          void updateTrayTooltip(`PARRY · ${minsLeft}m left`);
+          void updateTrayTooltip(
+            `${t('brand')} · ${formatLocaleNumber(locale, minsLeft, 0)} ${dx('minutesLeftSuffix')}`,
+          );
         }
         if (nextRemaining <= 0) {
           const completedSession: FocusSession = {
@@ -323,7 +424,10 @@ export function App() {
             return nextList;
           });
           void clearMonotonicSession();
-          void sendDesktopNotification('PARRY', `${prev.title} completed (${prev.plannedMinutes}m).`);
+          void sendDesktopNotification(
+            t('brand'),
+            `${prev.title} — ${dx('sessionCompleteLabel')} (${formatLocaleNumber(locale, prev.plannedMinutes, 0)}${dx('minUnit')})`,
+          );
           analyticsRef.current?.trackFunnel('session_complete', prev.difficulty);
           return null;
         }
@@ -331,25 +435,69 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [activeSession, user, syncEnabled]);
+  }, [activeSession, user, syncEnabled, locale, t, dx]);
 
   const tabRefs = useRef<Record<DesktopTab, HTMLButtonElement | null>>({
     focus: null,
     policies: null,
     schedules: null,
     telemetry: null,
+    support: null,
     settings: null,
   });
-  const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 88 });
+  const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({
+    left: 4,
+    width: 88,
+  });
 
   useEffect(() => {
-    const el = tabRefs.current[tab];
-    if (el) setPillStyle({ left: el.offsetLeft, width: el.offsetWidth });
+    const syncPill = () => {
+      const el = tabRefs.current[tab];
+      if (el) setPillStyle({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    syncPill();
+    window.addEventListener('resize', syncPill);
+    void document.fonts?.ready?.then(syncPill).catch(() => {});
+    return () => window.removeEventListener('resize', syncPill);
   }, [tab, locale, bootDone]);
 
   if (isCapsuleWindow) {
     return <CapsuleView locale={locale} />;
   }
+
+  const needsTosAcceptance = tosAcceptedVersion !== TOS_VERSION;
+
+  const handleAcceptTerms = () => {
+    const now = new Date().toISOString();
+    try {
+      localStorage.setItem(TOS_VERSION_KEY, TOS_VERSION);
+      localStorage.setItem(TOS_ACCEPTED_AT_KEY, now);
+    } catch {
+      // ignore storage restrictions
+    }
+    setTosAcceptedVersion(TOS_VERSION);
+    setTosAcceptedAt(now);
+    setTermsReviewOpen(false);
+    if (user) {
+      void ensureUserProfile(getFirebaseDb(), user, {
+        tosAcceptedVersion: TOS_VERSION,
+        tosAcceptedAt: now,
+      });
+    }
+  };
+
+  const applyConsentChoice = (prefs: { preferences: boolean; analytics: boolean }) => {
+    const saved = saveCookiePreferences(prefs);
+    setCookiePrefs(saved);
+    setConsentState(saved.analytics);
+    analyticsRef.current?.setConsent(saved.analytics);
+    if (user) {
+      void ensureUserProfile(getFirebaseDb(), user, {
+        analyticsConsent: saved.analytics,
+        cookiePreferences: saved,
+      });
+    }
+  };
 
   const handleScanProcesses = async () => {
     setScanning(true);
@@ -381,7 +529,9 @@ export function App() {
       startedAt: new Date().toISOString(),
       interventionTarget: null,
     });
-    void updateTrayTooltip(`PARRY · ${bp.plannedMinutes}m left`);
+    void updateTrayTooltip(
+      `${t('brand')} · ${formatLocaleNumber(locale, bp.plannedMinutes, 0)} ${dx('minutesLeftSuffix')}`,
+    );
     analyticsRef.current?.trackFunnel('session_start', bp.difficulty);
   };
 
@@ -437,8 +587,16 @@ export function App() {
     { id: 'policies', label: t('navPolicies'), icon: <IconShield size={15} /> },
     { id: 'schedules', label: t('navSchedules'), icon: <IconCalendar size={15} /> },
     { id: 'telemetry', label: t('navTelemetry'), icon: <IconTelemetry size={15} /> },
+    { id: 'support', label: t('navSupport'), icon: <IconMessageSquare size={15} /> },
     { id: 'settings', label: t('navSettings'), icon: <IconSettings size={15} /> },
   ];
+
+  const resolvedName =
+    profileDisplayName ||
+    user?.displayName ||
+    user?.email?.split('@')[0] ||
+    dx('memberFallback');
+  const resolvedAvatar = profilePhotoUrl || user?.photoURL || null;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--canvas)' }}>
@@ -448,6 +606,8 @@ export function App() {
       <div
         data-tauri-drag-region
         style={{
+          position: 'relative',
+          zIndex: 40,
           height: 40,
           padding: '0 12px 0 20px',
           display: 'flex',
@@ -478,42 +638,100 @@ export function App() {
               ? t('activeFocusLabel')
               : syncState.pendingCount === 0
                 ? t('syncedZeroPending')
-                : `${syncState.pendingCount} ${t('pendingUpdates')}`}
+                : `${formatLocaleNumber(locale, syncState.pendingCount, 0)} ${t('pendingUpdates')}`}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <LanguageSwitcher
+            locale={locale}
+            onChange={setLocale}
+            compact
+            ariaLabel={t('languageLabel')}
+          />
+
+          {authLoading ? (
+            <div
+              aria-busy="true"
+              style={{
+                width: 82,
+                height: 28,
+                borderRadius: 9999,
+                backgroundColor: 'var(--s-high)',
+                opacity: 0.6,
+              }}
+            />
+          ) : !user ? (
+            <button
+              type="button"
+              className="parry-btn parry-btn-tonal"
+              data-track-id="desktop-titlebar-signin"
+              onClick={() => setAccountOpen(true)}
+              style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+            >
+              <IconLogIn size={13} />
+              <span>{t('signIn')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="parry-btn parry-btn-ghost"
+              data-track-id="desktop-account-chip"
+              onClick={() => setAccountOpen(true)}
+              style={{ height: 28, padding: '0 10px', fontSize: 12, gap: 6 }}
+            >
+              {resolvedAvatar ? (
+                <img
+                  src={resolvedAvatar}
+                  alt=""
+                  style={{ width: 18, height: 18, borderRadius: 9999, objectFit: 'cover' }}
+                />
+              ) : (
+                <IconUser size={13} />
+              )}
+              <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {resolvedName}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
+            aria-label={t('minimizeLabel')}
             className="parry-btn parry-btn-ghost"
-            data-track-id="desktop-account-chip"
-            onClick={() => setAccountOpen(true)}
-            style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
+            onClick={() => void minimizeMainWindow()}
           >
-            <IconUser size={13} />
-            <span>{user ? user.displayName || user.email?.split('@')[0] : t('localMode')}</span>
+            <IconMinimize size={13} />
           </button>
-
-          <button type="button" aria-label="Minimize" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void minimizeMainWindow()}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
-              <path d="M5 12H19" />
-            </svg>
+          <button
+            type="button"
+            aria-label={t('maximizeLabel')}
+            className="parry-btn parry-btn-ghost"
+            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
+            onClick={() => void toggleMaximizeMainWindow()}
+          >
+            <IconMaximize size={12} />
           </button>
-          <button type="button" aria-label="Maximize" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void toggleMaximizeMainWindow()}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
-              <rect x="5" y="5" width="14" height="14" rx="2" />
-            </svg>
-          </button>
-          <button type="button" aria-label="Close" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void closeMainWindow()}>
+          <button
+            type="button"
+            aria-label={t('closeLabel')}
+            className="parry-btn parry-btn-ghost"
+            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
+            onClick={() => void closeMainWindow()}
+          >
             <IconClose size={13} />
           </button>
         </div>
       </div>
 
       {/* Centered Sliding Tonal Capsule Navigation */}
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '18px 24px 4px' }}>
-        <nav className="parry-tabs" aria-label="Workspace navigation">
-          <div className="parry-tab-pill" style={{ width: pillStyle.width, transform: `translateX(${pillStyle.left}px)` }} />
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '18px 24px 4px', overflowX: 'auto' }}>
+        <nav className="parry-tabs" aria-label={dx('workspaceNavLabel')}>
+          <div
+            className="parry-tab-pill"
+            style={{ width: pillStyle.width, transform: `translateX(${pillStyle.left}px)` }}
+          />
           {tabs.map((item) => (
             <button
               key={item.id}
@@ -539,9 +757,12 @@ export function App() {
           <FocusWorkspace
             policies={policies}
             activeSession={activeSession}
+            locale={locale}
             t={t}
             onStartSession={handleStartSession}
-            onTogglePause={() => setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))}
+            onTogglePause={() =>
+              setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))
+            }
             onTakeBreak={(minutes) => {
               setActiveSession((prev) =>
                 prev
@@ -553,7 +774,10 @@ export function App() {
                     }
                   : null,
               );
-              void sendDesktopNotification('PARRY', `${minutes}m break started.`);
+              void sendDesktopNotification(
+                t('brand'),
+                `${dx('breakStartedLabel')} (${formatLocaleNumber(locale, minutes, 0)}${dx('minUnit')})`,
+              );
             }}
             onEndSession={handleEndSession}
             onDetachCapsule={() => {
@@ -583,7 +807,10 @@ export function App() {
                       ...prev,
                       interventionTarget: null,
                       breaksTaken: action === 'break' ? prev.breaksTaken + 1 : prev.breaksTaken,
-                      nextCooldownMin: action === 'break' ? Math.min(30, prev.nextCooldownMin + 15) : prev.nextCooldownMin,
+                      nextCooldownMin:
+                        action === 'break'
+                          ? Math.min(30, prev.nextCooldownMin + 15)
+                          : prev.nextCooldownMin,
                       paused: action === 'break' ? true : prev.paused,
                     }
                   : null,
@@ -597,10 +824,13 @@ export function App() {
             policies={policies}
             processes={processes}
             scanning={scanning}
+            locale={locale}
             t={t}
             onSavePolicy={(pol) => {
               const exists = policies.some((p) => p.id === pol.id);
-              const next = exists ? policies.map((p) => (p.id === pol.id ? pol : p)) : [pol, ...policies];
+              const next = exists
+                ? policies.map((p) => (p.id === pol.id ? pol : p))
+                : [pol, ...policies];
               setPolicies(next);
               savePolicies(next);
               syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
@@ -620,6 +850,7 @@ export function App() {
           <SchedulesView
             schedules={schedules}
             policies={policies}
+            locale={locale}
             t={t}
             onSaveSchedules={(next) => {
               setSchedules(next);
@@ -630,7 +861,28 @@ export function App() {
         )}
 
         {tab === 'telemetry' && (
-          <TelemetryView sessions={sessions} locale={locale} t={t} onStartFocus={() => setTab('focus')} />
+          <TelemetryView
+            sessions={sessions}
+            locale={locale}
+            t={t}
+            onStartFocus={() => setTab('focus')}
+          />
+        )}
+
+        {tab === 'support' && (
+          <SupportView
+            user={user}
+            sessions={sessions}
+            policies={policies}
+            schedules={schedules}
+            plan={plan}
+            locale={locale}
+            theme={theme}
+            accent={accent}
+            syncEnabled={syncEnabled}
+            syncState={syncState}
+            t={t}
+          />
         )}
 
         {tab === 'settings' && (
@@ -640,13 +892,16 @@ export function App() {
             locale={locale}
             analyticsConsent={consentState === true}
             launchAtStartup={launchAtStartup}
+            tosAcceptedAt={tosAcceptedAt}
             t={t}
             onChangeTheme={setTheme}
             onChangeAccent={setAccent}
             onChangeLocale={setLocale}
             onToggleAnalytics={(allowed) => {
-              analyticsRef.current?.setConsent(allowed);
-              setConsentState(allowed);
+              applyConsentChoice({
+                preferences: cookiePrefs.preferences,
+                analytics: allowed,
+              });
             }}
             onToggleStartup={(next) => {
               setStartupState(next);
@@ -661,10 +916,11 @@ export function App() {
               const upd = await checkForNativeUpdate();
               if (upd) {
                 setUpdateInfo(upd);
-                return `Update v${upd.version} ready`;
+                return `${t('updateAvailable')} · v${upd.version}`;
               }
               return t('upToDate');
             }}
+            onOpenTerms={() => setTermsReviewOpen(true)}
           />
         )}
       </main>
@@ -689,18 +945,25 @@ export function App() {
           if (!next) syncQueue.clear();
         }}
         onToggleAnalytics={(allowed) => {
-          analyticsRef.current?.setConsent(allowed);
-          setConsentState(allowed);
+          applyConsentChoice({
+            preferences: cookiePrefs.preferences,
+            analytics: allowed,
+          });
         }}
         onExportJson={handleExportJson}
         onContinueLocally={() => syncQueue.clear()}
+        onProfileUpdated={(patch) => {
+          if (patch.displayName !== undefined) setProfileDisplayName(patch.displayName);
+          if (patch.photoURL !== undefined) setProfilePhotoUrl(patch.photoURL);
+        }}
       />
 
       <WalkthroughModal
-        open={walkthroughOpen}
+        open={bootDone && walkthroughOpen && !needsTosAcceptance && !termsReviewOpen}
         isSignedIn={Boolean(user)}
         processes={processes}
         baselinePolicy={policies[0]}
+        locale={locale}
         t={t}
         onScanProcesses={() => void handleScanProcesses()}
         onUpdateBaseline={(blocked) => {
@@ -718,19 +981,46 @@ export function App() {
         }}
       />
 
-      <UpdaterToast update={updateInfo} t={t} onDismiss={() => setUpdateInfo(null)} />
+      {bootDone && (needsTosAcceptance || termsReviewOpen) && (
+        <TermsModal
+          open={true}
+          blocking={needsTosAcceptance}
+          locale={locale}
+          acceptedAt={tosAcceptedAt}
+          t={t}
+          onChangeLocale={setLocale}
+          onAccept={handleAcceptTerms}
+          onClose={() => setTermsReviewOpen(false)}
+        />
+      )}
+
+      <UpdaterToast
+        update={updateInfo}
+        locale={locale}
+        t={t}
+        onDismiss={() => setUpdateInfo(null)}
+      />
 
       <ConsentBanner
-        visible={bootDone && !walkthroughOpen && consentState === null}
+        visible={
+          bootDone &&
+          !needsTosAcceptance &&
+          !termsReviewOpen &&
+          !walkthroughOpen &&
+          consentState === null
+        }
         t={t}
-        onAllow={() => {
-          analyticsRef.current?.setConsent(true);
-          setConsentState(true);
-        }}
-        onEssential={() => {
-          analyticsRef.current?.setConsent(false);
-          setConsentState(false);
-        }}
+        onAllow={() => applyConsentChoice({ preferences: true, analytics: true })}
+        onEssential={() => applyConsentChoice({ preferences: false, analytics: false })}
+        onCustomize={() => setCookieModalOpen(true)}
+      />
+
+      <CookiePreferencesModal
+        open={cookieModalOpen}
+        preferences={cookiePrefs}
+        t={t}
+        onSave={(next) => applyConsentChoice(next)}
+        onClose={() => setCookieModalOpen(false)}
       />
     </div>
   );

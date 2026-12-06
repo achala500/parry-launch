@@ -10,12 +10,12 @@ function formatClock(sec: number): string {
 
 export function CapsuleView({ locale }: { locale: Locale }) {
   const t = createTranslator(locale);
-  const [state, setState] = useState<CapsuleStatePayload>({
+  const [state, setState] = useState<CapsuleStatePayload>(() => ({
     active: true,
-    title: 'Deep Focus',
+    title: t('difficultyDeepFocus'),
     remainingSec: 25 * 60,
     paused: false,
-  });
+  }));
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;

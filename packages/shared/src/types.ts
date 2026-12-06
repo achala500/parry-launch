@@ -93,6 +93,17 @@ export interface SyncQueueState {
   lastError: string | null;
 }
 
+export const COOKIE_POLICY_VERSION = '2026-12-06';
+export const TOS_VERSION = '2026-12-06';
+
+export interface CookiePreferences {
+  essential: true;
+  preferences: boolean;
+  analytics: boolean;
+  version: string;
+  updatedAt: string;
+}
+
 export interface UserProfile {
   uid: string;
   email: string | null;
@@ -109,6 +120,9 @@ export interface UserProfile {
   launchAtStartup: boolean;
   globalHotkey: string;
   analyticsConsent: boolean | null;
+  cookiePreferences?: CookiePreferences;
+  tosAcceptedVersion?: string;
+  tosAcceptedAt?: string;
   syncEnabled: boolean;
   paused?: boolean;
   founderNote?: string;
@@ -133,7 +147,7 @@ export const DEFAULT_RUNTIME_CONFIG: SystemRuntimeConfig = {
   announcementEnabled: false,
   announcementText: '',
   maintenanceMode: false,
-  maintenanceNote: 'Scheduled maintenance is underway. Your local desktop app continues working normally.',
+  maintenanceNote: 'We are doing a quick behind-the-scenes update right now. The PARRY app on your computer continues working normally.',
   allowSignups: true,
   regionalPricingEnabled: true,
   downloadsEnabled: true,
@@ -145,6 +159,40 @@ export type FeedbackPlatform = 'windows_11' | 'windows_10' | 'browser_extension'
 export type FeedbackCategory = 'feature' | 'bug' | 'billing' | 'support';
 export type FeedbackPriority = 'low' | 'normal' | 'high';
 
+export interface FeedbackUserStats {
+  totalSessions: number;
+  completedSessions: number;
+  totalFocusMinutes: number;
+  deepWorkHours: number;
+  completionRate: number;
+  interceptionsBlocked: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  activePoliciesCount: number;
+  schedulesCount: number;
+  planTier: PlanTier;
+}
+
+export interface FeedbackDiagnostics {
+  appVersion: string;
+  os: string;
+  osVersion?: string;
+  arch: string;
+  engine: string;
+  nativeReady: boolean;
+  totalMemoryMb?: number;
+  cpuCount?: number;
+  locale: Locale;
+  theme: ThemeMode;
+  accent: AccentPreset;
+  syncEnabled: boolean;
+  syncStatus: string;
+  pendingSyncCount: number;
+  lastSyncedAt: string | null;
+  recentErrors: Array<{ timestamp: string; source: string; message: string }>;
+  collectedAt: string;
+}
+
 export interface FeedbackTicket {
   id?: string;
   uid: string | null;
@@ -155,6 +203,10 @@ export interface FeedbackTicket {
   appVersion: string;
   subject: string;
   message: string;
+  source?: 'web' | 'desktop';
+  diagnosticsIncluded?: boolean;
+  userStats?: FeedbackUserStats;
+  diagnostics?: FeedbackDiagnostics;
   status: 'open' | 'in_review' | 'resolved';
   adminNote?: string;
   createdAt: string;

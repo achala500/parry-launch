@@ -4,7 +4,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use sysinfo::{Pid, ProcessesToUpdate, System};
+use sysinfo::{CpuRefreshKind, MemoryRefreshKind, Pid, ProcessesToUpdate, RefreshKind, System};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
@@ -58,7 +58,7 @@ pub struct BrowserAuthStart {
     pub url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserAuthCallbackPayload {
     pub state: String,
@@ -67,10 +67,67 @@ pub struct BrowserAuthCallbackPayload {
     pub display_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeHealthCheck {
+    pub engine: String,
+    pub os: String,
+    pub arch: String,
+    pub ready: bool,
+    pub app_version: String,
+    pub os_version: String,
+    pub total_memory_mb: u64,
+    pub cpu_count: usize,
+}
+
+const LOOPBACK_CORS_PREFLIGHT_RESPONSE: &str = concat!(
+    "HTTP/1.1 204 No Content\r\n",
+    "Access-Control-Allow-Origin: *\r\n",
+    "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n",
+    "Access-Control-Allow-Headers: Content-Type\r\n",
+    "Access-Control-Allow-Private-Network: true\r\n",
+    "Connection: close\r\n\r\n"
+);
+
+fn compute_remaining_seconds(duration_sec: u64, elapsed_sec: u64) -> (u64, bool) {
+    if elapsed_sec >= duration_sec {
+        (0, true)
+    } else {
+        (duration_sec - elapsed_sec, false)
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn compute_completion_percent(duration_sec: u64, remaining_sec: u64) -> u8 {
+    if duration_sec == 0 {
+        return 100;
+    }
+    let clamped_remaining = remaining_sec.min(duration_sec);
+    let elapsed = duration_sec - clamped_remaining;
+    ((elapsed.saturating_mul(100)) / duration_sec).min(100) as u8
+}
+
+fn compute_state_remaining(state: &ParryRuntimeState) -> Option<u64> {
+    if let Ok(mut guard) = state.monotonic_deadline.lock() {
+        if let Some((start, duration_sec)) = *guard {
+            let (remaining, expired) =
+                compute_remaining_seconds(duration_sec, start.elapsed().as_secs());
+            if expired {
+                *guard = None;
+                state.deep_focus_locked.store(false, Ordering::SeqCst);
+                return Some(0);
+            }
+            return Some(remaining);
+        }
+    }
+    None
+}
+
 fn check_monotonic_expired(state: &ParryRuntimeState) -> bool {
     if let Ok(mut guard) = state.monotonic_deadline.lock() {
         if let Some((start, duration_sec)) = *guard {
-            if start.elapsed().as_secs() >= duration_sec {
+            let (_, expired) = compute_remaining_seconds(duration_sec, start.elapsed().as_secs());
+            if expired {
                 *guard = None;
                 state.deep_focus_locked.store(false, Ordering::SeqCst);
                 return true;
@@ -123,6 +180,86 @@ fn parse_query_params(query: &str) -> std::collections::HashMap<String, String> 
     map
 }
 
+fn read_http_request(stream: &mut std::net::TcpStream) -> String {
+    let mut raw = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 4096];
+    let mut expected_total: Option<usize> = None;
+
+    while raw.len() < 65_536 {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&chunk[..n]);
+                if expected_total.is_none() {
+                    if let Some(header_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let body_start = header_end + 4;
+                        let headers_str = String::from_utf8_lossy(&raw[..header_end]);
+                        let content_len = headers_str
+                            .lines()
+                            .find_map(|line| {
+                                let (k, v) = line.split_once(':')?;
+                                if k.trim().eq_ignore_ascii_case("content-length") {
+                                    v.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        expected_total = Some(body_start + content_len);
+                    }
+                }
+                if let Some(total) = expected_total {
+                    if raw.len() >= total {
+                        break;
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    String::from_utf8_lossy(&raw).to_string()
+}
+
+fn parse_browser_auth_callback(req: &str) -> Option<BrowserAuthCallbackPayload> {
+    // Try JSON POST body first
+    if let Some((_, body)) = req.split_once("\r\n\r\n") {
+        let trimmed = body.trim();
+        if trimmed.starts_with('{') {
+            if let Ok(parsed) = serde_json::from_str::<BrowserAuthCallbackPayload>(trimmed) {
+                return Some(parsed);
+            }
+        }
+    }
+
+    // Fallback to GET query params (/auth/callback?state=...&idToken=...)
+    if let Some(first_line) = req.lines().next() {
+        let parts: Vec<&str> = first_line.split_whitespace().collect();
+        if parts.len() >= 2 {
+            if let Some((_, q)) = parts[1].split_once('?') {
+                let params = parse_query_params(q);
+                if let (Some(st), Some(tok)) = (params.get("state"), params.get("idToken")) {
+                    return Some(BrowserAuthCallbackPayload {
+                        state: st.clone(),
+                        id_token: tok.clone(),
+                        email: params.get("email").cloned(),
+                        display_name: params.get("displayName").cloned(),
+                    });
+                }
+            }
+        }
+    }
+
+    None
+}
+
+fn verify_browser_auth_callback(
+    payload: &BrowserAuthCallbackPayload,
+    expected_nonce: &str,
+) -> bool {
+    !expected_nonce.is_empty() && payload.state == expected_nonce && !payload.id_token.is_empty()
+}
+
 #[tauri::command]
 fn start_monotonic_session(state: State<'_, ParryRuntimeState>, duration_sec: u64) {
     if let Ok(mut guard) = state.monotonic_deadline.lock() {
@@ -132,18 +269,7 @@ fn start_monotonic_session(state: State<'_, ParryRuntimeState>, duration_sec: u6
 
 #[tauri::command]
 fn get_monotonic_remaining(state: State<'_, ParryRuntimeState>) -> Option<u64> {
-    if let Ok(mut guard) = state.monotonic_deadline.lock() {
-        if let Some((start, duration_sec)) = *guard {
-            let elapsed = start.elapsed().as_secs();
-            if elapsed >= duration_sec {
-                *guard = None;
-                state.deep_focus_locked.store(false, Ordering::SeqCst);
-                return Some(0);
-            }
-            return Some(duration_sec - elapsed);
-        }
-    }
-    None
+    compute_state_remaining(state.inner())
 }
 
 #[tauri::command]
@@ -181,57 +307,16 @@ fn start_browser_auth_flow(
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let mut buf = vec![0u8; 16384];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let req = read_http_request(&mut stream);
 
                     if req.starts_with("OPTIONS ") {
-                        let resp = concat!(
-                            "HTTP/1.1 204 No Content\r\n",
-                            "Access-Control-Allow-Origin: *\r\n",
-                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n",
-                            "Access-Control-Allow-Headers: Content-Type\r\n",
-                            "Connection: close\r\n\r\n"
-                        );
-                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.write_all(LOOPBACK_CORS_PREFLIGHT_RESPONSE.as_bytes());
                         let _ = stream.flush();
                         continue;
                     }
 
-                    let mut payload: Option<BrowserAuthCallbackPayload> = None;
-
-                    // Try JSON POST body first
-                    if let Some((_, body)) = req.split_once("\r\n\r\n") {
-                        let trimmed = body.trim();
-                        if trimmed.starts_with('{') {
-                            if let Ok(parsed) = serde_json::from_str::<BrowserAuthCallbackPayload>(trimmed) {
-                                payload = Some(parsed);
-                            }
-                        }
-                    }
-
-                    // Fallback to GET query params (/auth/callback?state=...&idToken=...)
-                    if payload.is_none() {
-                        if let Some(first_line) = req.lines().next() {
-                            let parts: Vec<&str> = first_line.split_whitespace().collect();
-                            if parts.len() >= 2 {
-                                if let Some((_, q)) = parts[1].split_once('?') {
-                                    let params = parse_query_params(q);
-                                    if let (Some(st), Some(tok)) = (params.get("state"), params.get("idToken")) {
-                                        payload = Some(BrowserAuthCallbackPayload {
-                                            state: st.clone(),
-                                            id_token: tok.clone(),
-                                            email: params.get("email").cloned(),
-                                            display_name: params.get("displayName").cloned(),
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if let Some(cb) = payload {
-                        if cb.state == expected_nonce && !cb.id_token.is_empty() {
+                    if let Some(cb) = parse_browser_auth_callback(&req) {
+                        if verify_browser_auth_callback(&cb, &expected_nonce) {
                             let _ = app_clone.emit("parry://auth-callback", &cb);
                             if let Some(main_win) = app_clone.get_webview_window("main") {
                                 let _ = main_win.unminimize();
@@ -240,7 +325,7 @@ fn start_browser_auth_flow(
                             }
                             let body = r#"{"ok":true}"#;
                             let resp = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                 body.len(),
                                 body
                             );
@@ -252,7 +337,7 @@ fn start_browser_auth_flow(
 
                     let err_body = r#"{"ok":false,"error":"invalid_state"}"#;
                     let resp = format!(
-                        "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         err_body.len(),
                         err_body
                     );
@@ -482,13 +567,22 @@ fn attach_workspace(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn native_health_check() -> serde_json::Value {
-    serde_json::json!({
-        "engine": "tauri-v2-win32",
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-        "ready": true
-    })
+fn native_health_check() -> NativeHealthCheck {
+    let sys = System::new_with_specifics(
+        RefreshKind::nothing()
+            .with_memory(MemoryRefreshKind::nothing().with_ram())
+            .with_cpu(CpuRefreshKind::nothing()),
+    );
+    NativeHealthCheck {
+        engine: "tauri-v2-win32".to_string(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        ready: true,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        os_version: System::long_os_version().unwrap_or_else(|| std::env::consts::OS.to_string()),
+        total_memory_mb: sys.total_memory() / (1024 * 1024),
+        cpu_count: sys.cpus().len(),
+    }
 }
 
 pub fn run() {
@@ -552,15 +646,17 @@ pub fn run() {
                             let runtime = handle_for_dl.state::<ParryRuntimeState>();
                             let expected = runtime.pending_auth_state.lock().ok().and_then(|g| g.clone());
                             if let (Some(st), Some(tok)) = (params.get("state"), params.get("idToken")) {
-                                if expected.as_deref() == Some(st.as_str()) && !tok.is_empty() {
-                                    let cb = BrowserAuthCallbackPayload {
-                                        state: st.clone(),
-                                        id_token: tok.clone(),
-                                        email: params.get("email").cloned(),
-                                        display_name: params.get("displayName").cloned(),
-                                    };
-                                    let _ = handle_for_dl.emit("parry://auth-callback", &cb);
-                                    let _ = attach_workspace(handle_for_dl.clone());
+                                let cb = BrowserAuthCallbackPayload {
+                                    state: st.clone(),
+                                    id_token: tok.clone(),
+                                    email: params.get("email").cloned(),
+                                    display_name: params.get("displayName").cloned(),
+                                };
+                                if let Some(expected_nonce) = expected.as_deref() {
+                                    if verify_browser_auth_callback(&cb, expected_nonce) {
+                                        let _ = handle_for_dl.emit("parry://auth-callback", &cb);
+                                        let _ = attach_workspace(handle_for_dl.clone());
+                                    }
                                 }
                             }
                         }
@@ -632,4 +728,131 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running PARRY desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oauth_query_parsing_and_state_verification() {
+        let get_req = concat!(
+            "GET /auth/callback?state=parry_abc123&idToken=eyJ.tok%2B1%3D&email=alex%40example.com&displayName=Alex+Taylor HTTP/1.1\r\n",
+            "Host: 127.0.0.1:43210\r\n",
+            "\r\n"
+        );
+        let parsed = parse_browser_auth_callback(get_req).expect("should parse GET auth callback");
+        assert_eq!(parsed.state, "parry_abc123");
+        assert_eq!(parsed.id_token, "eyJ.tok+1=");
+        assert_eq!(parsed.email.as_deref(), Some("alex@example.com"));
+        assert_eq!(parsed.display_name.as_deref(), Some("Alex Taylor"));
+        assert!(verify_browser_auth_callback(&parsed, "parry_abc123"));
+        assert!(!verify_browser_auth_callback(&parsed, "parry_wrong"));
+        assert!(!verify_browser_auth_callback(&parsed, ""));
+
+        let post_req = concat!(
+            "POST /auth/callback HTTP/1.1\r\n",
+            "Host: 127.0.0.1:43210\r\n",
+            "Content-Type: application/json\r\n",
+            "Content-Length: 92\r\n",
+            "\r\n",
+            r#"{"state":"parry_xyz","idToken":"jwt_token","email":"sam@example.com","displayName":"Sam"}"#
+        );
+        let post_parsed = parse_browser_auth_callback(post_req).expect("should parse POST JSON callback");
+        assert_eq!(post_parsed.state, "parry_xyz");
+        assert_eq!(post_parsed.id_token, "jwt_token");
+        assert!(verify_browser_auth_callback(&post_parsed, "parry_xyz"));
+
+        let empty_token = BrowserAuthCallbackPayload {
+            state: "parry_xyz".to_string(),
+            id_token: String::new(),
+            email: None,
+            display_name: None,
+        };
+        assert!(!verify_browser_auth_callback(&empty_token, "parry_xyz"));
+    }
+
+    #[test]
+    fn loopback_cors_preflight_allows_private_network() {
+        assert!(LOOPBACK_CORS_PREFLIGHT_RESPONSE.starts_with("HTTP/1.1 204 No Content\r\n"));
+        assert!(LOOPBACK_CORS_PREFLIGHT_RESPONSE.contains("Access-Control-Allow-Origin: *\r\n"));
+        assert!(LOOPBACK_CORS_PREFLIGHT_RESPONSE
+            .contains("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"));
+        assert!(LOOPBACK_CORS_PREFLIGHT_RESPONSE
+            .contains("Access-Control-Allow-Headers: Content-Type\r\n"));
+        assert!(LOOPBACK_CORS_PREFLIGHT_RESPONSE
+            .contains("Access-Control-Allow-Private-Network: true\r\n"));
+    }
+
+    #[test]
+    fn session_countdown_and_completion_calculations() {
+        assert_eq!(compute_remaining_seconds(1500, 0), (1500, false));
+        assert_eq!(compute_remaining_seconds(1500, 300), (1200, false));
+        assert_eq!(compute_remaining_seconds(1500, 1500), (0, true));
+        assert_eq!(compute_remaining_seconds(1500, 1900), (0, true));
+        assert_eq!(compute_remaining_seconds(0, 0), (0, true));
+
+        assert_eq!(compute_completion_percent(1500, 1500), 0);
+        assert_eq!(compute_completion_percent(1500, 750), 50);
+        assert_eq!(compute_completion_percent(1500, 0), 100);
+        assert_eq!(compute_completion_percent(1000, 2000), 0);
+        assert_eq!(compute_completion_percent(0, 0), 100);
+
+        let expired_state = ParryRuntimeState {
+            deep_focus_locked: AtomicBool::new(true),
+            tray: Mutex::new(None),
+            monotonic_deadline: Mutex::new(Some((Instant::now() - Duration::from_secs(10), 5))),
+            pending_auth_state: Mutex::new(None),
+        };
+        assert_eq!(compute_state_remaining(&expired_state), Some(0));
+        assert!(!expired_state.deep_focus_locked.load(Ordering::SeqCst));
+        assert!(expired_state.monotonic_deadline.lock().unwrap().is_none());
+
+        let active_state = ParryRuntimeState {
+            deep_focus_locked: AtomicBool::new(true),
+            tray: Mutex::new(None),
+            monotonic_deadline: Mutex::new(Some((Instant::now(), 1800))),
+            pending_auth_state: Mutex::new(None),
+        };
+        let rem = compute_state_remaining(&active_state).expect("active session should have remaining time");
+        assert!(rem > 1790 && rem <= 1800);
+        assert!(active_state.deep_focus_locked.load(Ordering::SeqCst));
+        assert!(!check_monotonic_expired(&active_state));
+    }
+
+    #[test]
+    fn native_health_check_serializes_expected_camel_case_fields() {
+        let health = native_health_check();
+        assert!(health.ready);
+        assert_eq!(health.engine, "tauri-v2-win32");
+        assert_eq!(health.app_version, env!("CARGO_PKG_VERSION"));
+        assert!(!health.os_version.is_empty());
+        assert!(health.cpu_count > 0);
+        assert!(health.total_memory_mb > 0);
+
+        let json = serde_json::to_value(&health).expect("should serialize NativeHealthCheck");
+        let obj = json.as_object().expect("serialized JSON should be an object");
+        assert_eq!(obj.get("ready").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(
+            obj.get("appVersion").and_then(|v| v.as_str()),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
+        assert!(obj.get("osVersion").and_then(|v| v.as_str()).is_some());
+        assert_eq!(
+            obj.get("cpuCount").and_then(|v| v.as_u64()),
+            Some(health.cpu_count as u64)
+        );
+        assert_eq!(
+            obj.get("totalMemoryMb").and_then(|v| v.as_u64()),
+            Some(health.total_memory_mb)
+        );
+        assert_eq!(obj.get("engine").and_then(|v| v.as_str()), Some("tauri-v2-win32"));
+        assert!(!obj.contains_key("app_version"));
+        assert!(!obj.contains_key("total_memory_mb"));
+        assert!(!obj.contains_key("cpu_count"));
+
+        let round_trip: NativeHealthCheck =
+            serde_json::from_value(json).expect("should deserialize NativeHealthCheck");
+        assert_eq!(round_trip, health);
+    }
 }

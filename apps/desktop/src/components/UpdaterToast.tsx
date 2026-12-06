@@ -1,14 +1,23 @@
-import { useState } from 'react';
-import { IconClose, IconDownload, type TranslationKey } from '@parry/shared';
+import { useMemo, useState } from 'react';
+import {
+  IconClose,
+  IconDownload,
+  formatLocaleNumber,
+  type Locale,
+  type TranslateFn,
+} from '@parry/shared';
 import type { UpdateInfo } from '../bridge';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 
 interface UpdaterToastProps {
   update: UpdateInfo | null;
-  t: (key: TranslationKey) => string;
+  locale: Locale;
+  t: TranslateFn;
   onDismiss: () => void;
 }
 
-export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
+export function UpdaterToast({ update, locale, t, onDismiss }: UpdaterToastProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -40,7 +49,7 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <IconDownload size={16} />
           <span className="tabular" style={{ fontWeight: 600, fontSize: 13 }}>
-            Update v{update.version} ready
+            {t('updateAvailable')} · v{update.version}
           </span>
         </div>
         <button
@@ -48,7 +57,7 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
           className="parry-btn parry-btn-ghost"
           onClick={onDismiss}
           style={{ width: 28, height: 28, padding: 0 }}
-          aria-label="Close"
+          aria-label={t('closeLabel')}
         >
           <IconClose size={14} />
         </button>
@@ -87,7 +96,9 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
         onClick={() => void handleInstall()}
         style={{ width: '100%', height: 36 }}
       >
-        {installing ? `Downloading · ${progress}%` : t('restartAndUpdate')}
+        {installing
+          ? `${dx('downloadingLabel')} · ${formatLocaleNumber(locale, progress, 0)}%`
+          : t('restartAndUpdate')}
       </button>
     </div>
   );

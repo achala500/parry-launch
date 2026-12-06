@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function Reveal({
   children,
@@ -12,9 +13,16 @@ export function Reveal({
   style?: React.CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => {
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
+    if (visible) return;
     const el = ref.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
@@ -28,11 +36,11 @@ export function Reveal({
           obs.disconnect();
         }
       },
-      { threshold: 0.08 },
+      { threshold: 0.05 },
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [visible]);
 
   return (
     <div

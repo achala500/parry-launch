@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  IconCheck,
   IconDownload,
+  IconFileText,
   IconMoon,
   IconRefresh,
   IconSun,
   LanguageSwitcher,
+  TOS_VERSION,
+  formatLocaleDate,
   type AccentPreset,
   type Locale,
   type ThemeMode,
+  type TranslateFn,
   type TranslationKey,
 } from '@parry/shared';
+import { createDesktopExtraTranslator } from '../desktopI18n';
 
 interface SettingsViewProps {
   theme: ThemeMode;
@@ -17,7 +23,8 @@ interface SettingsViewProps {
   locale: Locale;
   analyticsConsent: boolean;
   launchAtStartup: boolean;
-  t: (key: TranslationKey) => string;
+  tosAcceptedAt: string | null;
+  t: TranslateFn;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeAccent: (accent: AccentPreset) => void;
   onChangeLocale: (locale: Locale) => void;
@@ -25,6 +32,7 @@ interface SettingsViewProps {
   onToggleStartup: (next: boolean) => void;
   onReplayWalkthrough: () => void;
   onCheckUpdates: () => Promise<string>;
+  onOpenTerms: () => void;
 }
 
 const ACCENT_PRESETS: Array<{ id: AccentPreset; key: TranslationKey; swatch: string }> = [
@@ -40,6 +48,7 @@ export function SettingsView({
   locale,
   analyticsConsent,
   launchAtStartup,
+  tosAcceptedAt,
   t,
   onChangeTheme,
   onChangeAccent,
@@ -48,7 +57,9 @@ export function SettingsView({
   onToggleStartup,
   onReplayWalkthrough,
   onCheckUpdates,
+  onOpenTerms,
 }: SettingsViewProps) {
+  const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -62,8 +73,13 @@ export function SettingsView({
 
   return (
     <div className="parry-grid-12 parry-enter">
-      <section className="parry-surface col-span-7" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>{t('appearanceTitle')}</h2>
+      <section
+        className="parry-surface col-span-7"
+        style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}
+      >
+        <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>
+          {t('appearanceTitle')}
+        </h2>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
           <button
@@ -73,7 +89,7 @@ export function SettingsView({
             onClick={() => onChangeTheme('dark')}
           >
             <IconMoon size={15} />
-            Dark
+            <span>{t('themeDark')}</span>
           </button>
           <button
             type="button"
@@ -82,7 +98,7 @@ export function SettingsView({
             onClick={() => onChangeTheme('light')}
           >
             <IconSun size={15} />
-            Light
+            <span>{t('themeLight')}</span>
           </button>
           <button
             type="button"
@@ -90,7 +106,7 @@ export function SettingsView({
             data-track-id="settings-theme-system"
             onClick={() => onChangeTheme('system')}
           >
-            System
+            <span>{dx('themeSystem')}</span>
           </button>
         </div>
 
@@ -124,14 +140,30 @@ export function SettingsView({
           </div>
         </div>
 
-        <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div
+          style={{
+            borderTop: '1px solid var(--hairline)',
+            paddingTop: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
           <span style={{ fontWeight: 500 }}>{t('languageLabel')}</span>
-          <LanguageSwitcher locale={locale} onChange={onChangeLocale} />
+          <LanguageSwitcher locale={locale} onChange={onChangeLocale} ariaLabel={t('languageLabel')} />
         </div>
 
-        <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          style={{
+            borderTop: '1px solid var(--hairline)',
+            paddingTop: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
           <div style={{ fontWeight: 600, fontSize: 14 }}>{t('windowsPowerTitle')}</div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
               <div style={{ fontSize: 13.5 }}>{t('launchAtStartup')}</div>
               <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{t('globalHotkeyHint')}</div>
@@ -140,6 +172,7 @@ export function SettingsView({
               type="button"
               role="switch"
               aria-checked={launchAtStartup}
+              aria-label={t('launchAtStartup')}
               data-checked={launchAtStartup}
               className="parry-switch"
               data-track-id="settings-startup-toggle"
@@ -151,7 +184,10 @@ export function SettingsView({
         </div>
       </section>
 
-      <aside className="parry-surface-low col-span-5" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <aside
+        className="parry-surface-low col-span-5"
+        style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18, alignSelf: 'start' }}
+      >
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{t('privacyDiagnostics')}</div>
@@ -163,6 +199,7 @@ export function SettingsView({
             type="button"
             role="switch"
             aria-checked={analyticsConsent}
+            aria-label={t('privacyDiagnostics')}
             data-checked={analyticsConsent}
             className="parry-switch"
             onClick={() => onToggleAnalytics(!analyticsConsent)}
@@ -171,7 +208,15 @@ export function SettingsView({
           </button>
         </div>
 
-        <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div
+          style={{
+            borderTop: '1px solid var(--hairline)',
+            paddingTop: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
           <div style={{ fontWeight: 600, fontSize: 14 }}>{t('updatesSection')}</div>
           <button
             type="button"
@@ -186,7 +231,15 @@ export function SettingsView({
           {updateMsg && <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>{updateMsg}</div>}
         </div>
 
-        <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div
+          style={{
+            borderTop: '1px solid var(--hairline)',
+            paddingTop: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
           <div style={{ fontWeight: 600, fontSize: 14 }}>{t('walkthroughSection')}</div>
           <button
             type="button"
@@ -196,6 +249,44 @@ export function SettingsView({
           >
             <IconRefresh size={15} />
             {t('replayWalkthrough')}
+          </button>
+        </div>
+
+        {/* Legal & Terms of Service */}
+        <div
+          style={{
+            borderTop: '1px solid var(--hairline)',
+            paddingTop: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>{t('tosModalTitle')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className="parry-badge parry-badge-active" style={{ height: 22, fontSize: 11 }}>
+                <IconCheck size={12} />
+                <span>{t('tosAcceptedBadge')}</span>
+              </span>
+              <span className="parry-badge parry-badge-accent tabular" style={{ height: 22, fontSize: 11 }}>
+                {t('tosVersionLabel')}: {TOS_VERSION}
+              </span>
+            </div>
+          </div>
+          {tosAcceptedAt && (
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--ink-2)' }}>
+              {formatLocaleDate(locale, tosAcceptedAt)}
+            </div>
+          )}
+          <button
+            type="button"
+            className="parry-btn"
+            data-track-id="settings-read-terms"
+            onClick={onOpenTerms}
+          >
+            <IconFileText size={15} />
+            <span>{t('tosReadAgain')}</span>
           </button>
         </div>
       </aside>

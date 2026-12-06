@@ -92,19 +92,19 @@ jobs:
       - name: Generate SHA256SUMS.txt and Private-Repo-Safe OTA latest.json
         shell: pwsh
         run: |
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
+          $ver = $tag.TrimStart('v')
           $outDir = "release-artifacts"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $msi = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue
           $nsis = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe" -ErrorAction SilentlyContinue
           $sigs = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/*/*.sig" -ErrorAction SilentlyContinue
-          $zips = Get-ChildItem -Path "apps/web/public/downloads/*v0.2.0.zip" -ErrorAction SilentlyContinue
+          $zips = Get-ChildItem -Path "apps/web/public/downloads/*${tag}.zip" -ErrorAction SilentlyContinue
 
           foreach ($f in @($msi) + @($nsis) + @($sigs) + @($zips)) {
             if ($f) { Copy-Item $f.FullName -Destination $outDir }
           }
 
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
-          $ver = $tag.TrimStart('v')
           $nsisFile = Get-ChildItem -Path "$outDir/*-setup.exe" | Select-Object -First 1
           $sigFile = Get-ChildItem -Path "$outDir/*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
           $sigContent = if ($sigFile) { (Get-Content $sigFile.FullName -Raw).Trim() } else { "" }
@@ -112,7 +112,7 @@ jobs:
           $releaseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($nsisFile.Name)"
           $manifest = @{
             version = $ver
-            notes = "PARRY $tag Windows release — browser Google sign-in, Account Customization Hub, monotonic session guard, and Founder Studio."
+            notes = "PARRY $tag for Windows - easy browser sign-in, personalized account profiles, reliable focus timers, and built-in help and support."
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
@@ -134,7 +134,13 @@ jobs:
         shell: pwsh
         run: |
           $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
-          gh release create $tag release-artifacts/* --title "PARRY $tag" --notes "PARRY $tag release — Windows .msi & -setup.exe installers, Chrome/Edge extension, Signing Kit, source archive, OTA latest.json, and SHA256SUMS." --clobber
+          $files = (Get-ChildItem -Path "release-artifacts" -File).FullName
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "PARRY $tag" --notes "PARRY $tag for Windows - includes the Windows installers, browser extension package, build guide, source files, and verification checksums."
+          }
 
       - name: Sync latest.json & SHA256SUMS.txt to Firebase Hosting
         shell: pwsh

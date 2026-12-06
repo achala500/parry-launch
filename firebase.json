@@ -33,7 +33,7 @@
     ],
     "rewrites": [
       {
-        "source": "/!(downloads)/**",
+        "source": "**",
         "destination": "/index.html"
       }
     ],

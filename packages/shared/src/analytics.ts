@@ -7,9 +7,18 @@ import {
   where,
   writeBatch,
 } from './firebase';
-import type { AccentPreset, Locale, TelemetryBatch, TelemetryEvent, ThemeMode } from './types';
+import {
+  COOKIE_POLICY_VERSION,
+  type AccentPreset,
+  type CookiePreferences,
+  type Locale,
+  type TelemetryBatch,
+  type TelemetryEvent,
+  type ThemeMode,
+} from './types';
 
 const CONSENT_KEY = 'parry_analytics_consent_v1';
+const COOKIE_PREFS_KEY = 'parry_cookie_preferences_v1';
 const SUMMARY_KEY = 'parry_analytics_summary_v1';
 const FLUSH_INTERVAL_MS = 30_000;
 const MAX_BATCH_EVENTS = 80;
@@ -35,7 +44,68 @@ export interface TelemetrySummary {
   lastFlushAt: string | null;
 }
 
+const activeEngines = new Set<ParryAnalyticsEngine>();
+
+export function loadCookiePreferences(): CookiePreferences | null {
+  try {
+    const raw = localStorage.getItem(COOKIE_PREFS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CookiePreferences>;
+    if (
+      typeof parsed.preferences === 'boolean' &&
+      typeof parsed.analytics === 'boolean'
+    ) {
+      return {
+        essential: true,
+        preferences: parsed.preferences,
+        analytics: parsed.analytics,
+        version:
+          typeof parsed.version === 'string' && parsed.version.length > 0
+            ? parsed.version
+            : COOKIE_POLICY_VERSION,
+        updatedAt:
+          typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCookiePreferences(
+  prefs: Omit<CookiePreferences, 'essential' | 'version' | 'updatedAt'>,
+): CookiePreferences {
+  const next: CookiePreferences = {
+    essential: true,
+    preferences: Boolean(prefs.preferences),
+    analytics: Boolean(prefs.analytics),
+    version: COOKIE_POLICY_VERSION,
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    localStorage.setItem(COOKIE_PREFS_KEY, JSON.stringify(next));
+    localStorage.setItem(CONSENT_KEY, String(next.analytics));
+  } catch {
+    // ignore storage errors
+  }
+
+  for (const engine of activeEngines) {
+    engine.setConsent(next.analytics);
+  }
+
+  return next;
+}
+
+export function hasCookieDecision(): boolean {
+  if (loadCookiePreferences() !== null) return true;
+  return readConsent() !== null;
+}
+
 function readConsent(): boolean | null {
+  const cookiePrefs = loadCookiePreferences();
+  if (cookiePrefs !== null) return cookiePrefs.analytics;
   try {
     const v = localStorage.getItem(CONSENT_KEY);
     if (v === 'true') return true;
@@ -101,6 +171,7 @@ export class ParryAnalyticsEngine {
     this.config = config;
     this.lastRoute = config.getRoute();
     this.summary = this.loadSummary();
+    activeEngines.add(this);
   }
 
   private loadSummary(): TelemetrySummary {
@@ -145,6 +216,17 @@ export class ParryAnalyticsEngine {
     this.consent = allowed;
     try {
       localStorage.setItem(CONSENT_KEY, String(allowed));
+      const existing = loadCookiePreferences();
+      if (!existing || existing.analytics !== allowed) {
+        const nextPrefs: CookiePreferences = {
+          essential: true,
+          preferences: existing ? existing.preferences : allowed,
+          analytics: allowed,
+          version: COOKIE_POLICY_VERSION,
+          updatedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(COOKIE_PREFS_KEY, JSON.stringify(nextPrefs));
+      }
     } catch {
       // ignore
     }
@@ -259,7 +341,7 @@ export class ParryAnalyticsEngine {
       trackId,
     });
 
-    // Rage-click detection (>=3 clicks within 600ms and 30px)
+    // Click cluster detection (>=3 clicks within 600ms and 30px)
     this.recentClicks = this.recentClicks.filter((c) => now - c.ts <= RAGE_WINDOW_MS);
     this.recentClicks.push({ ts: now, x: ev.clientX, y: ev.clientY });
     const cluster = this.recentClicks.filter(

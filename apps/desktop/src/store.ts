@@ -14,7 +14,7 @@ const WALKTHROUGH_KEY = 'parry_walkthrough_done_v3';
 export const DEFAULT_POLICIES: EnforcementPolicy[] = [
   {
     id: 'pol-timeout-shield',
-    name: 'Timeout Shield',
+    name: 'Timeout',
     difficulty: 'timeout',
     blockedProcesses: ['Discord.exe', 'Steam.exe', 'Spotify.exe', 'Telegram.exe'],
     recoveryIntervalSec: 300,
@@ -24,7 +24,7 @@ export const DEFAULT_POLICIES: EnforcementPolicy[] = [
   },
   {
     id: 'pol-deep-focus',
-    name: 'Deep Focus Lockdown',
+    name: 'Deep Focus',
     difficulty: 'deep_focus',
     blockedProcesses: ['Discord.exe', 'Steam.exe', 'WhatsApp.exe', 'Slack.exe', 'EpicGamesLauncher.exe'],
     recoveryIntervalSec: 180,
@@ -34,7 +34,7 @@ export const DEFAULT_POLICIES: EnforcementPolicy[] = [
   },
   {
     id: 'pol-standard',
-    name: 'Standard Workspace',
+    name: 'Standard',
     difficulty: 'standard',
     blockedProcesses: ['Discord.exe', 'Steam.exe'],
     recoveryIntervalSec: 300,
@@ -106,6 +106,7 @@ export function setWalkthroughDone(done: boolean): void {
 export function parseSessionIntent(
   input: string,
   policies: EnforcementPolicy[],
+  fallbackTitle = 'Focus session',
 ): SessionBlueprint {
   const clean = input.trim();
   const lower = clean.toLowerCase();
@@ -120,7 +121,7 @@ export function parseSessionIntent(
   }
 
   let difficulty: SessionDifficulty = 'timeout';
-  if (/\b(deep|lockdown|exam|thesis|final|strict)\b/.test(lower)) {
+  if (/\b(deep|exam|thesis|final|strict)\b/.test(lower)) {
     difficulty = 'deep_focus';
   } else if (/\b(standard|light|review|draft)\b/.test(lower)) {
     difficulty = 'standard';
@@ -134,13 +135,13 @@ export function parseSessionIntent(
 
   const strippedTitle = clean
     .replace(/\b\d+(?:\.\d+)?\s*(?:h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi, '')
-    .replace(/\b(deep focus|deep|timeout|standard|strict|lockdown)\b/gi, '')
+    .replace(/\b(deep focus|deep|timeout|standard|strict)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 
   const title = strippedTitle
     ? strippedTitle.charAt(0).toUpperCase() + strippedTitle.slice(1)
-    : 'Focused work block';
+    : fallbackTitle;
 
   return {
     title,
