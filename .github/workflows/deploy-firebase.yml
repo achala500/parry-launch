@@ -21,22 +21,33 @@ jobs:
       - name: Build @parry/web
         run: npm run build --workspace=@parry/web
 
-      - name: Verify all 5 download artifacts in apps/web/dist/downloads
+      - name: Verify all 5 download artifacts and latest.json in apps/web/dist/downloads
         run: |
           for f in \
             PARRY_0.1.0_x64_en-US.msi \
             PARRY_0.1.0_x64-setup.exe \
             PARRY-Chrome-Edge-Extension-v0.1.0.zip \
             PARRY-Windows11-Build-And-Signing-Kit-v0.1.0.zip \
-            parry-client-source-v0.1.0.zip; do
+            parry-client-source-v0.1.0.zip \
+            latest.json; do
             test -s "apps/web/dist/downloads/$f"
           done
 
-      - name: Deploy Firebase Hosting (parry-focus) & Firestore
+      - name: Deploy Firebase Hosting (parry-focus)
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
-          npx --yes firebase-tools deploy --only hosting:parry-focus,firestore --project "studysync-al-2026" --non-interactive
+          npx --yes firebase-tools deploy --only hosting:parry-focus --project "studysync-al-2026" --non-interactive
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Deploy Firestore Rules & Indexes (non-blocking if SA lacks Firestore role)
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools deploy --only firestore --project "studysync-al-2026" --non-interactive
           rm -f "$RUNNER_TEMP/firebase-sa.json"

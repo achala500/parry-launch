@@ -18,6 +18,7 @@ import { Reveal, onSpecularMove } from '../components/Reveal';
 
 interface HomePageProps {
   t: (key: TranslationKey) => string;
+  downloadsEnabled?: boolean;
   onNavigate: (path: string) => void;
   onDownloadTrack: (artifact: string) => void;
 }
@@ -99,7 +100,12 @@ function formatClock(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function HomePage({ t, onNavigate, onDownloadTrack }: HomePageProps) {
+export function HomePage({
+  t,
+  downloadsEnabled = true,
+  onNavigate,
+  onDownloadTrack,
+}: HomePageProps) {
   // Hero interactive Focus Orb state
   const [previewMode, setPreviewMode] = useState<SessionDifficulty>('deep_focus');
   const [remainingSec, setRemainingSec] = useState<number>(
@@ -1305,51 +1311,57 @@ export function HomePage({ t, onNavigate, onDownloadTrack }: HomePageProps) {
             </a>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {ARTIFACTS.map((item) => (
-              <div
-                key={item.file}
-                className="parry-interactive"
-                onPointerMove={onSpecularMove}
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  padding: '16px 18px',
-                  borderRadius: 14,
-                  backgroundColor: 'var(--s)',
-                  border: '1px solid var(--hairline)',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontWeight: 600, fontSize: 14.5 }}>{item.name}</span>
-                    <span className="parry-badge" style={{ height: 20, fontSize: 11 }}>
-                      {item.badge}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 3 }}>
-                    {item.desc}
-                  </div>
-                </div>
-                <a
-                  href={`/downloads/${item.file}`}
-                  download
-                  className="parry-btn parry-btn-magnetic"
-                  style={{ textDecoration: 'none' }}
-                  data-track-id={`download-${item.file}`}
-                  onClick={() => onDownloadTrack(item.file)}
+          {!downloadsEnabled ? (
+            <div className="parry-surface" style={{ padding: 18, borderRadius: 14, fontSize: 13.5, color: 'var(--ink-2)' }}>
+              Public installer downloads are temporarily paused during release preparation. Please check back shortly.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {ARTIFACTS.map((item) => (
+                <div
+                  key={item.file}
+                  className="parry-interactive"
+                  onPointerMove={onSpecularMove}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '16px 18px',
+                    borderRadius: 14,
+                    backgroundColor: 'var(--s)',
+                    border: '1px solid var(--hairline)',
+                  }}
                 >
-                  <IconDownload size={14} />
-                  <span className="tabular" style={{ fontSize: 12 }}>
-                    {item.file}
-                  </span>
-                </a>
-              </div>
-            ))}
-          </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>{item.name}</span>
+                      <span className="parry-badge" style={{ height: 20, fontSize: 11 }}>
+                        {item.badge}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 3 }}>
+                      {item.desc}
+                    </div>
+                  </div>
+                  <a
+                    href={`/downloads/${item.file}`}
+                    download
+                    className="parry-btn parry-btn-magnetic"
+                    style={{ textDecoration: 'none' }}
+                    data-track-id={`download-${item.file}`}
+                    onClick={() => onDownloadTrack(item.file)}
+                  >
+                    <IconDownload size={14} />
+                    <span className="tabular" style={{ fontSize: 12 }}>
+                      {item.file}
+                    </span>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
 
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.55 }}>
             {t('smartScreenNote')}

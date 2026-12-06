@@ -1,4 +1,4 @@
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light' | 'system';
 export type AccentPreset = 'blue' | 'monochrome' | 'emerald' | 'crimson';
 export type Locale = 'en' | 'es' | 'fr' | 'de' | 'ja' | 'ko' | 'zh' | 'pt';
 export type PlanTier = 'free' | 'pro_monthly' | 'pro_yearly' | 'lifetime_vip';
@@ -65,6 +65,20 @@ export interface ForegroundWindowInfo {
   blocked: boolean;
 }
 
+export interface BrowserAuthCallbackPayload {
+  state: string;
+  idToken: string;
+  email?: string;
+  displayName?: string;
+}
+
+export interface OtaManifest {
+  version: string;
+  notes: string;
+  pub_date: string;
+  platforms: Record<string, { signature: string; url: string }>;
+}
+
 export interface SyncQueueItem {
   id: string;
   collection: 'profile' | 'policies' | 'schedules' | 'sessions';
@@ -83,17 +97,49 @@ export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string;
+  handle: string;
+  bio: string;
   photoURL: string | null;
   emailVerified: boolean;
   plan: PlanTier;
   theme: ThemeMode;
   accent: AccentPreset;
   locale: Locale;
+  defaultDifficulty: SessionDifficulty;
+  launchAtStartup: boolean;
+  globalHotkey: string;
   analyticsConsent: boolean | null;
   syncEnabled: boolean;
+  paused?: boolean;
+  founderNote?: string;
+  sessionVersion: number;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface SystemRuntimeConfig {
+  announcementEnabled: boolean;
+  announcementText: string;
+  maintenanceMode: boolean;
+  maintenanceNote: string;
+  allowSignups: boolean;
+  regionalPricingEnabled: boolean;
+  downloadsEnabled: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const DEFAULT_RUNTIME_CONFIG: SystemRuntimeConfig = {
+  announcementEnabled: false,
+  announcementText: '',
+  maintenanceMode: false,
+  maintenanceNote: 'Scheduled maintenance is underway. Your local desktop app continues working normally.',
+  allowSignups: true,
+  regionalPricingEnabled: true,
+  downloadsEnabled: true,
+  updatedAt: '',
+  updatedBy: '',
+};
 
 export type FeedbackPlatform = 'windows_11' | 'windows_10' | 'browser_extension' | 'web_portal';
 export type FeedbackCategory = 'feature' | 'bug' | 'billing' | 'support';

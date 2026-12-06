@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ConsentBanner,
+  DEFAULT_RUNTIME_CONFIG,
   IconMoon,
   IconSun,
   LanguageSwitcher,
   ParryAnalyticsEngine,
   ParryMark,
+  applyAppearanceToDom,
   createTranslator,
   detectBrowserLocale,
   doc,
@@ -18,6 +20,7 @@ import {
   type AccentPreset,
   type Locale,
   type PlanTier,
+  type SystemRuntimeConfig,
   type ThemeMode,
   type User,
 } from '@parry/shared';
@@ -28,6 +31,7 @@ import { PortalPage } from './pages/PortalPage';
 import { SupportPage } from './pages/SupportPage';
 import { LegalPage, type LegalSlug } from './pages/LegalPage';
 import { AdminPage } from './pages/AdminPage';
+import { DesktopAuthPage } from './pages/DesktopAuthPage';
 
 export function App() {
   const [path, setPath] = useState<string>(() => window.location.pathname || '/');
@@ -43,6 +47,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [plan, setPlan] = useState<PlanTier>('free');
   const [founder, setFounder] = useState(false);
+  const [runtimeCfg, setRuntimeCfg] = useState<SystemRuntimeConfig>(DEFAULT_RUNTIME_CONFIG);
   const [consentState, setConsentState] = useState<boolean | null>(null);
   const analyticsRef = useRef<ParryAnalyticsEngine | null>(null);
 
@@ -59,10 +64,19 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Load live site-wide controls from Firestore /system_config/runtime with safe automatic defaults
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.setAttribute('data-accent', accent);
-    document.documentElement.setAttribute('lang', locale);
+    void getDoc(doc(getFirebaseDb(), 'system_config', 'runtime'))
+      .then((snap) => {
+        if (snap.exists()) {
+          setRuntimeCfg({ ...DEFAULT_RUNTIME_CONFIG, ...(snap.data() as Partial<SystemRuntimeConfig>) });
+        }
+      })
+      .catch(() => {});
+  }, [path]);
+
+  useEffect(() => {
+    applyAppearanceToDom(theme, accent, locale);
     localStorage.setItem('parry_theme', theme);
     localStorage.setItem('parry_accent', accent);
     localStorage.setItem('parry_locale', locale);
@@ -73,6 +87,12 @@ export function App() {
         { merge: true },
       ).catch(() => {});
     }
+
+    if (theme !== 'system') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => applyAppearanceToDom('system', accent, locale);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, [theme, accent, locale, user]);
 
   useEffect(() => {
@@ -124,8 +144,6 @@ export function App() {
     });
   }, []);
 
-  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety|dpa)$/);
-
   const navItems = useMemo(
     () => [
       { to: '/', label: t('navHome') },
@@ -138,47 +156,44 @@ export function App() {
     [t, founder],
   );
 
-  const activeNav = legalMatch
-    ? null
-    : navItems.some((item) => item.to === path)
-      ? path
-      : '/';
-
   const navRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [pillStyle, setPillStyle] = useState<{ left: number; width: number; visible: boolean }>({
+  const [pill, setPill] = useState<{ left: number; width: number; visible: boolean }>({
     left: 4,
     width: 0,
     visible: false,
   });
 
   useEffect(() => {
-    const updatePill = () => {
-      if (!activeNav) {
-        setPillStyle((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-        return;
-      }
-      const el = navRefs.current[activeNav];
-      if (el) {
-        setPillStyle({ left: el.offsetLeft, width: el.offsetWidth, visible: true });
-      }
-    };
-    updatePill();
-    window.addEventListener('resize', updatePill);
-    return () => window.removeEventListener('resize', updatePill);
-  }, [activeNav, locale, founder]);
+    const activeEl = navRefs.current[path];
+    if (activeEl) {
+      setPill({ left: activeEl.offsetLeft, width: activeEl.offsetWidth, visible: true });
+    } else {
+      setPill((prev) => ({ ...prev, visible: false }));
+    }
+  }, [path, locale, founder]);
 
-  const footerLegalLinks: Array<{ slug: LegalSlug; label: string }> = [
-    { slug: 'privacy', label: 'Privacy' },
-    { slug: 'terms', label: 'Terms' },
-    { slug: 'refunds', label: 'Refunds' },
-    { slug: 'safety', label: 'Safety' },
-    { slug: 'dpa', label: 'DPA' },
-    { slug: 'licenses', label: 'Licenses' },
-  ];
+  const legalMatch = path.match(/^\/legal\/(privacy|terms|refunds|licenses|safety|dpa)$/);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--canvas)' }}>
-      {/* Flagship Header */}
+      {/* Optional Live Announcement / Maintenance Banner from /system_config/runtime */}
+      {(runtimeCfg.maintenanceMode || (runtimeCfg.announcementEnabled && runtimeCfg.announcementText)) && (
+        <div
+          style={{
+            padding: '8px 20px',
+            textAlign: 'center',
+            fontSize: 12.5,
+            fontWeight: 500,
+            backgroundColor: runtimeCfg.maintenanceMode ? 'var(--status-warn-tonal)' : 'var(--accent-tonal)',
+            color: runtimeCfg.maintenanceMode ? 'var(--status-warn)' : 'var(--accent)',
+            borderBottom: '1px solid var(--hairline)',
+          }}
+        >
+          {runtimeCfg.maintenanceMode ? runtimeCfg.maintenanceNote : runtimeCfg.announcementText}
+        </div>
+      )}
+
+      {/* Flagship Header with Sliding Tonal Capsule */}
       <header
         style={{
           height: 68,
@@ -191,7 +206,7 @@ export function App() {
       >
         <div
           style={{
-            maxWidth: 1140,
+            maxWidth: path === '/admin' ? 1280 : 1140,
             height: '100%',
             margin: '0 auto',
             padding: '0 24px',
@@ -224,14 +239,12 @@ export function App() {
           </button>
 
           <nav className="parry-tabs" aria-label="Primary navigation">
-            <div
-              className="parry-tab-pill"
-              style={{
-                width: pillStyle.width,
-                transform: `translateX(${pillStyle.left}px)`,
-                opacity: pillStyle.visible ? 1 : 0,
-              }}
-            />
+            {pill.visible && (
+              <div
+                className="parry-tab-pill"
+                style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
+              />
+            )}
             {navItems.map((item) => (
               <button
                 key={item.to}
@@ -240,7 +253,8 @@ export function App() {
                 }}
                 type="button"
                 className="parry-tab-btn"
-                data-active={activeNav === item.to}
+                data-active={path === item.to}
+                data-track-id={`web-nav-${item.to.replace('/', '') || 'home'}`}
                 onClick={() => navigate(item.to)}
               >
                 {item.label}
@@ -257,17 +271,17 @@ export function App() {
               aria-label="Toggle theme"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
             >
-              {theme === 'dark' ? <IconSun size={15} /> : <IconMoon size={15} />}
+              {theme === 'light' ? <IconMoon size={15} /> : <IconSun size={15} />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main style={{ flex: 1, maxWidth: 1140, width: '100%', margin: '0 auto', padding: '36px 24px 64px' }}>
+      <main style={{ flex: 1, maxWidth: path === '/admin' ? 1280 : 1140, width: '100%', margin: '0 auto', padding: '32px 24px 64px' }}>
         {path === '/' && (
           <HomePage
             t={t}
+            downloadsEnabled={runtimeCfg.downloadsEnabled}
             onNavigate={navigate}
             onDownloadTrack={(file) => analyticsRef.current?.trackFunnel('download', file)}
           />
@@ -276,6 +290,7 @@ export function App() {
           <PricingPage
             locale={locale}
             t={t}
+            regionalPricingEnabled={runtimeCfg.regionalPricingEnabled}
             onSelectPlan={(tier) => {
               analyticsRef.current?.trackFeature('pricing_select', tier === 'free' ? 0 : 1);
               navigate('/app');
@@ -283,6 +298,7 @@ export function App() {
           />
         )}
         {path === '/changelog' && <ChangelogPage />}
+        {path === '/auth/desktop' && <DesktopAuthPage />}
         {path === '/app' && (
           <PortalPage
             user={user}
@@ -291,6 +307,7 @@ export function App() {
             accent={accent}
             locale={locale}
             analyticsConsent={consentState === true}
+            allowSignups={runtimeCfg.allowSignups}
             telemetrySummary={analyticsRef.current?.getSummary() ?? null}
             t={t}
             onChangeTheme={setTheme}
@@ -308,6 +325,7 @@ export function App() {
         {path !== '/' &&
           path !== '/pricing' &&
           path !== '/changelog' &&
+          path !== '/auth/desktop' &&
           path !== '/app' &&
           path !== '/support' &&
           path !== '/admin' &&
@@ -320,7 +338,6 @@ export function App() {
           )}
       </main>
 
-      {/* Minimal Footer */}
       <footer style={{ borderTop: '1px solid var(--hairline)', backgroundColor: 'var(--s-low)', padding: '22px 24px' }}>
         <div
           style={{
@@ -342,16 +359,16 @@ export function App() {
               onClick={() => navigate('/changelog')}
               style={{ background: 'none', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', fontSize: 12.5, padding: 0 }}
             >
-              {t('navChangelog')}
+              Changelog
             </button>
-            {footerLegalLinks.map((item) => (
+            {(['privacy', 'terms', 'refunds', 'safety', 'dpa', 'licenses'] as LegalSlug[]).map((slug) => (
               <button
-                key={item.slug}
+                key={slug}
                 type="button"
-                onClick={() => navigate(`/legal/${item.slug}`)}
+                onClick={() => navigate(`/legal/${slug}`)}
                 style={{ background: 'none', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', fontSize: 12.5, padding: 0 }}
               >
-                {item.label}
+                {slug === 'dpa' ? 'DPA' : slug.charAt(0).toUpperCase() + slug.slice(1)}
               </button>
             ))}
           </div>

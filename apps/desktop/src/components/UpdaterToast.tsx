@@ -31,16 +31,16 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
         right: 20,
         bottom: 20,
         zIndex: 85,
-        width: 340,
-        padding: 14,
-        boxShadow: '0 16px 36px rgba(0,0,0,0.34)',
+        width: 356,
+        padding: 16,
+        boxShadow: '0 18px 40px rgba(0,0,0,0.42)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <IconDownload size={16} />
-          <span style={{ fontWeight: 600, fontSize: 13 }}>
-            {t('updateAvailable')} · v{update.version}
+          <span className="tabular" style={{ fontWeight: 600, fontSize: 13 }}>
+            Update v{update.version} ready
           </span>
         </div>
         <button
@@ -54,7 +54,9 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
         </button>
       </div>
 
-      <p style={{ margin: '6px 0 10px', fontSize: 12, color: 'var(--ink-2)' }}>{update.notes}</p>
+      <p style={{ margin: '6px 0 12px', fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.5 }}>
+        {update.notes}
+      </p>
 
       {installing && (
         <div
@@ -81,10 +83,11 @@ export function UpdaterToast({ update, t, onDismiss }: UpdaterToastProps) {
         type="button"
         className="parry-btn parry-btn-primary"
         disabled={installing}
+        data-track-id="updater-restart-install"
         onClick={() => void handleInstall()}
         style={{ width: '100%', height: 36 }}
       >
-        {installing ? `${progress}%` : t('restartAndUpdate')}
+        {installing ? `Downloading · ${progress}%` : t('restartAndUpdate')}
       </button>
     </div>
   );

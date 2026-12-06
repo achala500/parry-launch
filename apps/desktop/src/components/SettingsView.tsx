@@ -62,30 +62,35 @@ export function SettingsView({
 
   return (
     <div className="parry-grid-12 parry-enter">
-      {/* Left 7 cols: Appearance, 4 Accent Presets, 8 Global Languages */}
       <section className="parry-surface col-span-7" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <h2 className="display-tight" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>{t('appearanceTitle')}</h2>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
           <button
             type="button"
             className={`parry-btn parry-btn-lg ${theme === 'dark' ? 'parry-btn-primary' : ''}`}
-            style={{ flex: 1 }}
             data-track-id="settings-theme-dark"
             onClick={() => onChangeTheme('dark')}
           >
-            <IconMoon size={16} />
-            {t('themeDark')}
+            <IconMoon size={15} />
+            Dark
           </button>
           <button
             type="button"
             className={`parry-btn parry-btn-lg ${theme === 'light' ? 'parry-btn-primary' : ''}`}
-            style={{ flex: 1 }}
             data-track-id="settings-theme-light"
             onClick={() => onChangeTheme('light')}
           >
-            <IconSun size={16} />
-            {t('themeLight')}
+            <IconSun size={15} />
+            Light
+          </button>
+          <button
+            type="button"
+            className={`parry-btn parry-btn-lg ${theme === 'system' ? 'parry-btn-primary' : ''}`}
+            data-track-id="settings-theme-system"
+            onClick={() => onChangeTheme('system')}
+          >
+            System
           </button>
         </div>
 
@@ -146,7 +151,6 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Right 5 cols: Privacy, Updates, Walkthrough */}
       <aside className="parry-surface-low col-span-5" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div>

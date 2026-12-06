@@ -1,7 +1,11 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { ForegroundWindowInfo, ProcessEntry } from '@parry/shared';
+import type {
+  BrowserAuthCallbackPayload,
+  ForegroundWindowInfo,
+  ProcessEntry,
+} from '@parry/shared';
 
 export interface CapsuleStatePayload {
   active: boolean;
@@ -15,6 +19,12 @@ export interface NativeHealth {
   os: string;
   arch: string;
   ready: boolean;
+}
+
+export interface BrowserAuthStart {
+  state: string;
+  port: number;
+  url: string;
 }
 
 export interface UpdateInfo {
@@ -52,6 +62,32 @@ export async function nativeHealthCheck(): Promise<NativeHealth> {
   };
 }
 
+export async function startBrowserAuthFlow(
+  authBaseUrl = 'https://parry-focus.web.app',
+): Promise<BrowserAuthStart | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await invoke<BrowserAuthStart>('start_browser_auth_flow', {
+      authBaseUrl,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function listenBrowserAuthCallback(
+  handler: (payload: BrowserAuthCallbackPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await listen<BrowserAuthCallbackPayload>('parry://auth-callback', (ev) => {
+      handler(ev.payload);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function scanNativeProcesses(blockedNames: string[]): Promise<ProcessEntry[]> {
   if (isNativeShell()) {
     return await invoke<ProcessEntry[]>('scan_processes', { blockedNames });
@@ -86,9 +122,7 @@ export async function setDeepFocusLock(locked: boolean): Promise<void> {
 export async function startMonotonicSession(durationSec: number): Promise<void> {
   if (!isNativeShell()) return;
   try {
-    await invoke('start_monotonic_session', {
-      durationSec: Math.max(0, Math.floor(durationSec)),
-    });
+    await invoke('start_monotonic_session', { durationSec });
   } catch {
     // ignore
   }

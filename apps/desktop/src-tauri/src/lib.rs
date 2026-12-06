@@ -1,19 +1,25 @@
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, State, WindowEvent,
 };
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
 
 struct ParryRuntimeState {
     deep_focus_locked: AtomicBool,
     tray: Mutex<Option<TrayIcon>>,
-    monotonic_deadline: Mutex<Option<(std::time::Instant, u64)>>,
+    monotonic_deadline: Mutex<Option<(Instant, u64)>>,
+    pending_auth_state: Mutex<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +48,232 @@ pub struct CapsuleStatePayload {
     pub title: String,
     pub remaining_sec: u64,
     pub paused: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserAuthStart {
+    pub state: String,
+    pub port: u16,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserAuthCallbackPayload {
+    pub state: String,
+    pub id_token: String,
+    pub email: Option<String>,
+    pub display_name: Option<String>,
+}
+
+fn check_monotonic_expired(state: &ParryRuntimeState) -> bool {
+    if let Ok(mut guard) = state.monotonic_deadline.lock() {
+        if let Some((start, duration_sec)) = *guard {
+            if start.elapsed().as_secs() >= duration_sec {
+                *guard = None;
+                state.deep_focus_locked.store(false, Ordering::SeqCst);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn generate_state_nonce() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id() as u128;
+    format!("parry_{:x}_{:x}", nanos, pid ^ (nanos >> 17))
+}
+
+fn url_decode(input: &str) -> String {
+    let mut out = Vec::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn parse_query_params(query: &str) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            map.insert(url_decode(k), url_decode(v));
+        }
+    }
+    map
+}
+
+#[tauri::command]
+fn start_monotonic_session(state: State<'_, ParryRuntimeState>, duration_sec: u64) {
+    if let Ok(mut guard) = state.monotonic_deadline.lock() {
+        *guard = Some((Instant::now(), duration_sec));
+    }
+}
+
+#[tauri::command]
+fn get_monotonic_remaining(state: State<'_, ParryRuntimeState>) -> Option<u64> {
+    if let Ok(mut guard) = state.monotonic_deadline.lock() {
+        if let Some((start, duration_sec)) = *guard {
+            let elapsed = start.elapsed().as_secs();
+            if elapsed >= duration_sec {
+                *guard = None;
+                state.deep_focus_locked.store(false, Ordering::SeqCst);
+                return Some(0);
+            }
+            return Some(duration_sec - elapsed);
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn clear_monotonic_session(state: State<'_, ParryRuntimeState>) {
+    if let Ok(mut guard) = state.monotonic_deadline.lock() {
+        *guard = None;
+    }
+    state.deep_focus_locked.store(false, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn start_browser_auth_flow(
+    app: AppHandle,
+    state: State<'_, ParryRuntimeState>,
+    auth_base_url: String,
+) -> Result<BrowserAuthStart, String> {
+    let nonce = generate_state_nonce();
+    if let Ok(mut guard) = state.pending_auth_state.lock() {
+        *guard = Some(nonce.clone());
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let _ = listener.set_nonblocking(true);
+
+    let base = auth_base_url.trim_end_matches('/');
+    let url = format!("{}/auth/desktop?state={}&port={}", base, nonce, port);
+
+    // Spawn ephemeral loopback listener (max 180s lifetime)
+    let app_clone = app.clone();
+    let expected_nonce = nonce.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(180) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let mut buf = vec![0u8; 16384];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+
+                    if req.starts_with("OPTIONS ") {
+                        let resp = concat!(
+                            "HTTP/1.1 204 No Content\r\n",
+                            "Access-Control-Allow-Origin: *\r\n",
+                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n",
+                            "Access-Control-Allow-Headers: Content-Type\r\n",
+                            "Connection: close\r\n\r\n"
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                        continue;
+                    }
+
+                    let mut payload: Option<BrowserAuthCallbackPayload> = None;
+
+                    // Try JSON POST body first
+                    if let Some((_, body)) = req.split_once("\r\n\r\n") {
+                        let trimmed = body.trim();
+                        if trimmed.starts_with('{') {
+                            if let Ok(parsed) = serde_json::from_str::<BrowserAuthCallbackPayload>(trimmed) {
+                                payload = Some(parsed);
+                            }
+                        }
+                    }
+
+                    // Fallback to GET query params (/auth/callback?state=...&idToken=...)
+                    if payload.is_none() {
+                        if let Some(first_line) = req.lines().next() {
+                            let parts: Vec<&str> = first_line.split_whitespace().collect();
+                            if parts.len() >= 2 {
+                                if let Some((_, q)) = parts[1].split_once('?') {
+                                    let params = parse_query_params(q);
+                                    if let (Some(st), Some(tok)) = (params.get("state"), params.get("idToken")) {
+                                        payload = Some(BrowserAuthCallbackPayload {
+                                            state: st.clone(),
+                                            id_token: tok.clone(),
+                                            email: params.get("email").cloned(),
+                                            display_name: params.get("displayName").cloned(),
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some(cb) = payload {
+                        if cb.state == expected_nonce && !cb.id_token.is_empty() {
+                            let _ = app_clone.emit("parry://auth-callback", &cb);
+                            if let Some(main_win) = app_clone.get_webview_window("main") {
+                                let _ = main_win.unminimize();
+                                let _ = main_win.show();
+                                let _ = main_win.set_focus();
+                            }
+                            let body = r#"{"ok":true}"#;
+                            let resp = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                body.len(),
+                                body
+                            );
+                            let _ = stream.write_all(resp.as_bytes());
+                            let _ = stream.flush();
+                            break;
+                        }
+                    }
+
+                    let err_body = r#"{"ok":false,"error":"invalid_state"}"#;
+                    let resp = format!(
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        err_body.len(),
+                        err_body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let _ = app.opener().open_url(&url, None::<&str>);
+
+    Ok(BrowserAuthStart {
+        state: nonce,
+        port,
+        url,
+    })
 }
 
 #[tauri::command]
@@ -158,44 +390,6 @@ fn set_deep_focus_lock(state: State<'_, ParryRuntimeState>, locked: bool) {
     state.deep_focus_locked.store(locked, Ordering::SeqCst);
 }
 
-fn remaining_monotonic_secs(state: &ParryRuntimeState) -> Option<u64> {
-    let guard = state
-        .monotonic_deadline
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let (started_at, duration_sec) = (*guard)?;
-    let elapsed = started_at.elapsed().as_secs();
-    let remaining = duration_sec.saturating_sub(elapsed);
-    if remaining == 0 {
-        state.deep_focus_locked.store(false, Ordering::SeqCst);
-    }
-    Some(remaining)
-}
-
-#[tauri::command]
-fn start_monotonic_session(state: State<'_, ParryRuntimeState>, duration_sec: u64) {
-    let mut guard = state
-        .monotonic_deadline
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    *guard = Some((std::time::Instant::now(), duration_sec));
-}
-
-#[tauri::command]
-fn get_monotonic_remaining(state: State<'_, ParryRuntimeState>) -> Option<u64> {
-    remaining_monotonic_secs(&state)
-}
-
-#[tauri::command]
-fn clear_monotonic_session(state: State<'_, ParryRuntimeState>) {
-    let mut guard = state
-        .monotonic_deadline
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    *guard = None;
-    state.deep_focus_locked.store(false, Ordering::SeqCst);
-}
-
 #[tauri::command]
 fn update_tray_tooltip(state: State<'_, ParryRuntimeState>, text: String) {
     if let Ok(guard) = state.tray.lock() {
@@ -302,6 +496,7 @@ pub fn run() {
         deep_focus_locked: AtomicBool::new(false),
         tray: Mutex::new(None),
         monotonic_deadline: Mutex::new(None),
+        pending_auth_state: Mutex::new(None),
     };
 
     tauri::Builder::default()
@@ -309,6 +504,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -333,10 +530,8 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     let state = window.state::<ParryRuntimeState>();
-                    if let Some(0) = remaining_monotonic_secs(&state) {
-                        state.deep_focus_locked.store(false, Ordering::SeqCst);
-                    }
-                    if state.deep_focus_locked.load(Ordering::SeqCst) {
+                    let expired = check_monotonic_expired(&state);
+                    if !expired && state.deep_focus_locked.load(Ordering::SeqCst) {
                         api.prevent_close();
                         let _ = window.hide();
                     }
@@ -346,6 +541,32 @@ pub fn run() {
         .setup(|app| {
             let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyP);
             let _ = app.global_shortcut().register(shortcut);
+
+            // Listen for parry://auth deep link callbacks
+            let handle_for_dl = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    if url.scheme() == "parry" {
+                        if let Some(q) = url.query() {
+                            let params = parse_query_params(q);
+                            let runtime = handle_for_dl.state::<ParryRuntimeState>();
+                            let expected = runtime.pending_auth_state.lock().ok().and_then(|g| g.clone());
+                            if let (Some(st), Some(tok)) = (params.get("state"), params.get("idToken")) {
+                                if expected.as_deref() == Some(st.as_str()) && !tok.is_empty() {
+                                    let cb = BrowserAuthCallbackPayload {
+                                        state: st.clone(),
+                                        id_token: tok.clone(),
+                                        email: params.get("email").cloned(),
+                                        display_name: params.get("displayName").cloned(),
+                                    };
+                                    let _ = handle_for_dl.emit("parry://auth-callback", &cb);
+                                    let _ = attach_workspace(handle_for_dl.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            });
 
             let open_item = MenuItem::with_id(app, "open_workspace", "Open workspace", true, None::<&str>)?;
             let capsule_item = MenuItem::with_id(app, "detach_capsule", "Detach capsule", true, None::<&str>)?;
@@ -366,10 +587,8 @@ pub fn run() {
                     }
                     "quit" => {
                         let state = app.state::<ParryRuntimeState>();
-                        if let Some(0) = remaining_monotonic_secs(&state) {
-                            state.deep_focus_locked.store(false, Ordering::SeqCst);
-                        }
-                        if !state.deep_focus_locked.load(Ordering::SeqCst) {
+                        let expired = check_monotonic_expired(&state);
+                        if expired || !state.deep_focus_locked.load(Ordering::SeqCst) {
                             app.exit(0);
                         }
                     }
@@ -402,6 +621,7 @@ pub fn run() {
             start_monotonic_session,
             get_monotonic_remaining,
             clear_monotonic_session,
+            start_browser_auth_flow,
             update_tray_tooltip,
             set_launch_at_startup,
             send_desktop_notification,

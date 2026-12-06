@@ -12,10 +12,16 @@ import { BASE_USD_PRICES, resolveGeoPricing, type RegionalPricingResult } from '
 interface PricingPageProps {
   locale: Locale;
   t: (key: TranslationKey) => string;
+  regionalPricingEnabled?: boolean;
   onSelectPlan: (tier: PlanTier) => void;
 }
 
-export function PricingPage({ locale, t, onSelectPlan }: PricingPageProps) {
+export function PricingPage({
+  locale,
+  t,
+  regionalPricingEnabled = true,
+  onSelectPlan,
+}: PricingPageProps) {
   const [geo, setGeo] = useState<RegionalPricingResult>({
     currency: 'USD',
     multiplier: 1,
@@ -25,6 +31,16 @@ export function PricingPage({ locale, t, onSelectPlan }: PricingPageProps) {
   });
 
   useEffect(() => {
+    if (!regionalPricingEnabled) {
+      setGeo({
+        currency: 'USD',
+        multiplier: 1,
+        regionalApplied: false,
+        countryCode: 'US',
+        noticeKey: 'standardGlobalNotice',
+      });
+      return;
+    }
     let active = true;
     void resolveGeoPricing().then((res) => {
       if (active) setGeo(res);
@@ -32,7 +48,7 @@ export function PricingPage({ locale, t, onSelectPlan }: PricingPageProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [regionalPricingEnabled]);
 
   const price = (usd: number) => {
     if (usd === 0) return formatLocaleCurrency(locale, 0, geo.currency);

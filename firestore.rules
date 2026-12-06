@@ -71,6 +71,12 @@ service cloud.firestore {
       allow read, write: if isFounder();
     }
 
+    // Live site-wide runtime controls (readable by web/desktop clients, writable only by Founder)
+    match /system_config/{docId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
     // Default deny everywhere else
     match /{document=**} {
       allow read, write: if false;

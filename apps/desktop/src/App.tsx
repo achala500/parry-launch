@@ -10,6 +10,7 @@ import {
   IconUser,
   ParryAnalyticsEngine,
   ParryMark,
+  applyAppearanceToDom,
   createTranslator,
   detectBrowserLocale,
   doc,
@@ -25,12 +26,14 @@ import {
   type PlanTier,
   type ProcessEntry,
   type SessionBlueprint,
+  type SessionDifficulty,
   type SyncQueueState,
   type ThemeMode,
   type User,
 } from '@parry/shared';
 import {
   checkForNativeUpdate,
+  clearMonotonicSession,
   closeMainWindow,
   detachNativeCapsule,
   minimizeMainWindow,
@@ -40,6 +43,7 @@ import {
   sendDesktopNotification,
   setDeepFocusLock,
   setLaunchAtStartup,
+  startMonotonicSession,
   syncNativeCapsule,
   toggleMaximizeMainWindow,
   updateTrayTooltip,
@@ -68,6 +72,7 @@ import { WalkthroughModal } from './components/WalkthroughModal';
 import { UpdaterToast } from './components/UpdaterToast';
 
 type DesktopTab = 'focus' | 'policies' | 'schedules' | 'telemetry' | 'settings';
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
 export function App() {
   const isCapsuleWindow = useMemo(
@@ -82,6 +87,9 @@ export function App() {
     () => (localStorage.getItem('parry_accent') as AccentPreset) || 'blue',
   );
   const [locale, setLocale] = useState<Locale>(() => detectBrowserLocale());
+  const [defaultDifficulty, setDefaultDifficulty] = useState<SessionDifficulty>(
+    () => (localStorage.getItem('parry_default_difficulty') as SessionDifficulty) || 'timeout',
+  );
   const [launchAtStartup, setStartupState] = useState<boolean>(
     () => localStorage.getItem('parry_launch_startup') === 'true',
   );
@@ -116,17 +124,28 @@ export function App() {
   const [consentState, setConsentState] = useState<boolean | null>(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.setAttribute('data-accent', accent);
-    document.documentElement.setAttribute('lang', locale);
+    applyAppearanceToDom(theme, accent, locale);
     localStorage.setItem('parry_theme', theme);
     localStorage.setItem('parry_accent', accent);
     localStorage.setItem('parry_locale', locale);
+    localStorage.setItem('parry_default_difficulty', defaultDifficulty);
     if (user && syncEnabled) {
-      syncQueue.enqueue('profile', { theme, accent, locale, updatedAt: new Date().toISOString() }, user.uid, true);
+      syncQueue.enqueue(
+        'profile',
+        { theme, accent, locale, defaultDifficulty, updatedAt: new Date().toISOString() },
+        user.uid,
+        true,
+      );
     }
-  }, [theme, accent, locale, user, syncEnabled]);
 
+    if (theme !== 'system') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onSystemChange = () => applyAppearanceToDom('system', accent, locale);
+    mq.addEventListener('change', onSystemChange);
+    return () => mq.removeEventListener('change', onSystemChange);
+  }, [theme, accent, locale, defaultDifficulty, user, syncEnabled]);
+
+  // Consent-based pointer & interaction diagnostics (strictly inside PARRY windows)
   useEffect(() => {
     if (isCapsuleWindow) return;
     const engine = new ParryAnalyticsEngine({
@@ -148,6 +167,17 @@ export function App() {
     analyticsRef.current?.notifyRouteChange(`/desktop/${tab}`);
   }, [tab]);
 
+  // Periodic 6-hour silent OTA check
+  useEffect(() => {
+    if (isCapsuleWindow) return;
+    const id = window.setInterval(() => {
+      void checkForNativeUpdate().then((upd) => {
+        if (upd) setUpdateInfo(upd);
+      });
+    }, SIX_HOURS_MS);
+    return () => window.clearInterval(id);
+  }, [isCapsuleWindow]);
+
   useEffect(() => {
     if (isCapsuleWindow) return;
     const unsubSync = syncQueue.subscribe(setSyncState);
@@ -160,6 +190,9 @@ export function App() {
             const data = snap.data();
             if (data.plan) setPlan(data.plan as PlanTier);
             if (data.locale) setLocale(data.locale as Locale);
+            if (data.theme) setTheme(data.theme as ThemeMode);
+            if (data.accent) setAccent(data.accent as AccentPreset);
+            if (data.defaultDifficulty) setDefaultDifficulty(data.defaultDifficulty as SessionDifficulty);
           }
         } catch {
           // offline
@@ -223,11 +256,11 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCapsuleWindow]);
 
-  // Deep Focus minimize-to-tray lock & Win32 foreground polling
   useEffect(() => {
     const locked = Boolean(activeSession && activeSession.difficulty === 'deep_focus');
     void setDeepFocusLock(locked);
     if (!activeSession) {
+      void clearMonotonicSession();
       void updateTrayTooltip('PARRY');
     }
   }, [activeSession]);
@@ -252,7 +285,6 @@ export function App() {
     return () => window.clearInterval(pollId);
   }, [activeSession]);
 
-  // Active Focus Timer Tick + Live Capsule Sync + Live Tray Tooltip
   useEffect(() => {
     if (!activeSession || activeSession.paused || activeSession.interventionTarget) return;
     const id = window.setInterval(() => {
@@ -290,6 +322,7 @@ export function App() {
             syncQueue.enqueue('sessions', nextList, user?.uid ?? null, syncEnabled);
             return nextList;
           });
+          void clearMonotonicSession();
           void sendDesktopNotification('PARRY', `${prev.title} completed (${prev.plannedMinutes}m).`);
           analyticsRef.current?.trackFunnel('session_complete', prev.difficulty);
           return null;
@@ -333,6 +366,7 @@ export function App() {
   const handleStartSession = (bp: SessionBlueprint) => {
     const pol = policies.find((p) => p.id === bp.policyId) ?? policies[0];
     const totalSec = bp.plannedMinutes * 60;
+    void startMonotonicSession(totalSec);
     setActiveSession({
       title: bp.title,
       policy: pol,
@@ -375,6 +409,7 @@ export function App() {
     setSessions(nextList);
     saveSessions(nextList);
     syncQueue.enqueue('sessions', nextList, user?.uid ?? null, syncEnabled);
+    void clearMonotonicSession();
     setActiveSession(null);
   };
 
@@ -382,6 +417,7 @@ export function App() {
     const bundle = {
       exportedAt: new Date().toISOString(),
       account: user ? { uid: user.uid, email: user.email, plan } : { mode: 'local' },
+      preferences: { theme, accent, locale, defaultDifficulty, launchAtStartup },
       policies,
       schedules,
       sessions,
@@ -438,7 +474,11 @@ export function App() {
                 backgroundColor: activeSession ? 'var(--status-active)' : 'var(--accent)',
               }}
             />
-            {activeSession ? t('activeFocusLabel') : syncState.pendingCount === 0 ? t('syncedZeroPending') : `${syncState.pendingCount} ${t('pendingUpdates')}`}
+            {activeSession
+              ? t('activeFocusLabel')
+              : syncState.pendingCount === 0
+                ? t('syncedZeroPending')
+                : `${syncState.pendingCount} ${t('pendingUpdates')}`}
           </span>
         </div>
 
@@ -454,36 +494,17 @@ export function App() {
             <span>{user ? user.displayName || user.email?.split('@')[0] : t('localMode')}</span>
           </button>
 
-          {/* Native Win11 Window Controls */}
-          <button
-            type="button"
-            aria-label="Minimize"
-            className="parry-btn parry-btn-ghost"
-            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
-            onClick={() => void minimizeMainWindow()}
-          >
+          <button type="button" aria-label="Minimize" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void minimizeMainWindow()}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <path d="M5 12H19" />
             </svg>
           </button>
-          <button
-            type="button"
-            aria-label="Maximize"
-            className="parry-btn parry-btn-ghost"
-            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
-            onClick={() => void toggleMaximizeMainWindow()}
-          >
+          <button type="button" aria-label="Maximize" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void toggleMaximizeMainWindow()}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <rect x="5" y="5" width="14" height="14" rx="2" />
             </svg>
           </button>
-          <button
-            type="button"
-            aria-label="Close"
-            className="parry-btn parry-btn-ghost"
-            style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
-            onClick={() => void closeMainWindow()}
-          >
+          <button type="button" aria-label="Close" className="parry-btn parry-btn-ghost" style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }} onClick={() => void closeMainWindow()}>
             <IconClose size={13} />
           </button>
         </div>
@@ -492,13 +513,7 @@ export function App() {
       {/* Centered Sliding Tonal Capsule Navigation */}
       <div style={{ display: 'flex', justifyContent: 'center', padding: '18px 24px 4px' }}>
         <nav className="parry-tabs" aria-label="Workspace navigation">
-          <div
-            className="parry-tab-pill"
-            style={{
-              width: pillStyle.width,
-              transform: `translateX(${pillStyle.left}px)`,
-            }}
-          />
+          <div className="parry-tab-pill" style={{ width: pillStyle.width, transform: `translateX(${pillStyle.left}px)` }} />
           {tabs.map((item) => (
             <button
               key={item.id}
@@ -518,7 +533,7 @@ export function App() {
         </nav>
       </div>
 
-      {/* Main Workspace Canvas (Generous 28-36px Breathing Room) */}
+      {/* Main Workspace Canvas */}
       <main style={{ flex: 1, maxWidth: 1140, width: '100%', margin: '0 auto', padding: '24px 32px 36px' }}>
         {tab === 'focus' && (
           <FocusWorkspace
@@ -526,9 +541,7 @@ export function App() {
             activeSession={activeSession}
             t={t}
             onStartSession={handleStartSession}
-            onTogglePause={() =>
-              setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))
-            }
+            onTogglePause={() => setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))}
             onTakeBreak={(minutes) => {
               setActiveSession((prev) =>
                 prev
@@ -570,8 +583,7 @@ export function App() {
                       ...prev,
                       interventionTarget: null,
                       breaksTaken: action === 'break' ? prev.breaksTaken + 1 : prev.breaksTaken,
-                      nextCooldownMin:
-                        action === 'break' ? Math.min(30, prev.nextCooldownMin + 15) : prev.nextCooldownMin,
+                      nextCooldownMin: action === 'break' ? Math.min(30, prev.nextCooldownMin + 15) : prev.nextCooldownMin,
                       paused: action === 'break' ? true : prev.paused,
                     }
                   : null,
@@ -588,9 +600,7 @@ export function App() {
             t={t}
             onSavePolicy={(pol) => {
               const exists = policies.some((p) => p.id === pol.id);
-              const next = exists
-                ? policies.map((p) => (p.id === pol.id ? pol : p))
-                : [pol, ...policies];
+              const next = exists ? policies.map((p) => (p.id === pol.id ? pol : p)) : [pol, ...policies];
               setPolicies(next);
               savePolicies(next);
               syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
@@ -620,12 +630,7 @@ export function App() {
         )}
 
         {tab === 'telemetry' && (
-          <TelemetryView
-            sessions={sessions}
-            locale={locale}
-            t={t}
-            onStartFocus={() => setTab('focus')}
-          />
+          <TelemetryView sessions={sessions} locale={locale} t={t} onStartFocus={() => setTab('focus')} />
         )}
 
         {tab === 'settings' && (
@@ -656,7 +661,7 @@ export function App() {
               const upd = await checkForNativeUpdate();
               if (upd) {
                 setUpdateInfo(upd);
-                return `${t('updateAvailable')} v${upd.version}`;
+                return `Update v${upd.version} ready`;
               }
               return t('upToDate');
             }}
@@ -668,11 +673,17 @@ export function App() {
         open={accountOpen}
         user={user}
         plan={plan}
+        theme={theme}
+        accent={accent}
+        locale={locale}
+        defaultDifficulty={defaultDifficulty}
         syncEnabled={syncEnabled}
         syncState={syncState}
         analyticsConsent={consentState === true}
         t={t}
         onClose={() => setAccountOpen(false)}
+        onChangeTheme={setTheme}
+        onChangeDefaultDifficulty={setDefaultDifficulty}
         onToggleSync={(next) => {
           setSyncEnabled(next);
           if (!next) syncQueue.clear();

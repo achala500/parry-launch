@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "notes": "PARRY v0.1.0 Windows 11 release — frameless workspace, living Focus Orb, zero-typing tactile interventions, and 8 global languages.",
+  "pub_date": "2026-12-06T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "",
+      "url": "https://parry-focus.web.app/downloads/PARRY_0.1.0_x64-setup.exe"
+    }
+  }
+}

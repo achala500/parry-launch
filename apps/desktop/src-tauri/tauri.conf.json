@@ -43,6 +43,10 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "PARRY",
+    "copyright": "Copyright (c) 2026 PARRY",
+    "shortDescription": "PARRY Focus Workspace",
+    "longDescription": "PARRY is a calm, process-level focus workspace for Windows 11.",
     "targets": ["msi", "nsis"],
     "createUpdaterArtifacts": true,
     "icon": [
@@ -53,9 +57,15 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["parry"]
+      }
+    },
     "updater": {
       "active": true,
       "endpoints": [
+        "https://parry-focus.web.app/downloads/latest.json",
         "https://github.com/achala500/parry-launch/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQwo="
