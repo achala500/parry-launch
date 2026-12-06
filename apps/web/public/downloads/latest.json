@@ -1,11 +1,11 @@
 {
-  "notes": "PARRY 0.3.0 for Windows - real app picker with native icons, non-destructive shield overlay, automatic Screen Time insights, and emergency safety override.",
-  "pub_date": "2026-12-06T16:10:00Z",
   "version": "0.3.0",
+  "notes": "PARRY v0.3.0 for Windows - real app picker with native icons, non-destructive shield overlay, automatic Screen Time insights, and emergency safety override.",
+  "pub_date": "2026-12-06T16:29:59Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "",
-      "url": "https://github.com/achala500/parry-launch/releases/download/v0.3.0/PARRY_0.3.0_x64-setup.exe"
+      "url": "https://github.com/achala500/parry-launch/releases/download/v0.3.0/PARRY_0.3.0_x64-setup.exe",
+      "signature": ""
     }
   }
 }
