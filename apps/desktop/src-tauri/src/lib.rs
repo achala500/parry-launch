@@ -1,3 +1,8 @@
+mod apps;
+mod icons;
+mod screentime;
+mod shield;
+
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -484,47 +489,16 @@ fn update_tray_tooltip(state: State<'_, ParryRuntimeState>, text: String) {
     }
 }
 
-#[cfg(target_os = "windows")]
 #[tauri::command]
-fn set_launch_at_startup(enabled: bool) -> Result<bool, String> {
-    use std::process::Command;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe_str = exe.to_string_lossy().to_string();
-    let status = if enabled {
-        Command::new("reg")
-            .args([
-                "add",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                "/v",
-                "PARRY",
-                "/t",
-                "REG_SZ",
-                "/d",
-                &format!("\"{}\"", exe_str),
-                "/f",
-            ])
-            .status()
+fn set_launch_at_startup(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    if enabled {
+        let _ = launcher.enable();
     } else {
-        Command::new("reg")
-            .args([
-                "delete",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                "/v",
-                "PARRY",
-                "/f",
-            ])
-            .status()
-    };
-    match status {
-        Ok(s) if s.success() => Ok(enabled),
-        _ => Ok(enabled),
+        let _ = launcher.disable();
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-#[tauri::command]
-fn set_launch_at_startup(enabled: bool) -> Result<bool, String> {
-    Ok(enabled)
+    Ok(launcher.is_enabled().unwrap_or(enabled))
 }
 
 #[tauri::command]
@@ -585,6 +559,103 @@ fn native_health_check() -> NativeHealthCheck {
     }
 }
 
+#[tauri::command]
+fn trigger_emergency_override(
+    app: AppHandle,
+    runtime: State<'_, ParryRuntimeState>,
+    shield_state: State<'_, shield::ShieldState>,
+) {
+    if let Ok(mut guard) = runtime.monotonic_deadline.lock() {
+        *guard = None;
+    }
+    runtime.deep_focus_locked.store(false, Ordering::SeqCst);
+    if let Ok(mut guard) = shield_state.config.lock() {
+        guard.active = false;
+        guard.paused = true;
+    }
+    if let Some(shield_win) = app.get_webview_window("shield") {
+        let _ = shield_win.hide();
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_always_on_top(false);
+        let _ = main_win.unminimize();
+        let _ = main_win.show();
+        let _ = main_win.set_focus();
+    }
+    let _ = app.emit("parry://emergency-override", true);
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineDiagnostics {
+    pub platform: String,
+    pub arch: String,
+    pub app_version: String,
+    pub native_ready: bool,
+    pub shield_enforcing: bool,
+    pub shield_snoozed: bool,
+    pub deep_focus_locked: bool,
+    pub blocked_apps_count: usize,
+    pub blocked_keywords_count: usize,
+    pub always_allowed_count: usize,
+    pub schedules_enabled_count: usize,
+    pub today_screen_time_sec: u64,
+    pub today_pickups: u32,
+    pub last_interception_app: Option<String>,
+    pub last_interception_at: Option<String>,
+}
+
+#[tauri::command]
+fn get_engine_diagnostics(
+    runtime: State<'_, ParryRuntimeState>,
+    shield_state: State<'_, shield::ShieldState>,
+    screen_time: State<'_, screentime::ScreenTimeState>,
+) -> EngineDiagnostics {
+    let shield_snoozed = shield_state.is_snoozed();
+    let shield_enforcing = shield_state.is_session_actively_enforcing();
+    let cfg = shield_state
+        .config
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let last_hit = shield_state
+        .latest_interception
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
+
+    let today_key = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let (today_screen_time_sec, today_pickups) = screen_time
+        .store
+        .lock()
+        .ok()
+        .and_then(|store| {
+            store.days.get(&today_key).map(|d| {
+                let total: u64 = d.app_seconds.values().sum();
+                (total, d.pickups)
+            })
+        })
+        .unwrap_or((0, 0));
+
+    EngineDiagnostics {
+        platform: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        native_ready: cfg!(target_os = "windows"),
+        shield_enforcing,
+        shield_snoozed,
+        deep_focus_locked: runtime.deep_focus_locked.load(Ordering::SeqCst),
+        blocked_apps_count: cfg.blocked_exes.len(),
+        blocked_keywords_count: cfg.blocked_title_keywords.len(),
+        always_allowed_count: cfg.always_allowed_exes.len(),
+        schedules_enabled_count: cfg.schedules.iter().filter(|s| s.enabled).count(),
+        today_screen_time_sec,
+        today_pickups,
+        last_interception_app: last_hit.as_ref().map(|h| h.app_name.clone()),
+        last_interception_at: last_hit.as_ref().map(|h| h.timestamp.clone()),
+    }
+}
+
 pub fn run() {
     let runtime_state = ParryRuntimeState {
         deep_focus_locked: AtomicBool::new(false),
@@ -592,14 +663,22 @@ pub fn run() {
         monotonic_deadline: Mutex::new(None),
         pending_auth_state: Mutex::new(None),
     };
+    let shield_state = shield::ShieldState::default();
+    let screen_time_state = screentime::ScreenTimeState::load_default();
 
     tauri::Builder::default()
         .manage(runtime_state)
+        .manage(shield_state.clone())
+        .manage(screen_time_state.clone())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -623,6 +702,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
+                    let st = window.state::<screentime::ScreenTimeState>();
+                    st.flush();
                     let state = window.state::<ParryRuntimeState>();
                     let expired = check_monotonic_expired(&state);
                     if !expired && state.deep_focus_locked.load(Ordering::SeqCst) {
@@ -632,9 +713,13 @@ pub fn run() {
                 }
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyP);
             let _ = app.global_shortcut().register(shortcut);
+
+            // Start 400ms AV-safe continuous app blocking loop & 2s idle-aware Screen Time engine
+            shield::spawn_enforcement_loop(app.handle().clone(), shield_state.clone());
+            screentime::spawn_tracker_loop(screen_time_state.clone(), shield_state.clone());
 
             // Listen for parry://auth deep link callbacks
             let handle_for_dl = app.handle().clone();
@@ -682,6 +767,8 @@ pub fn run() {
                         }
                     }
                     "quit" => {
+                        let st = app.state::<screentime::ScreenTimeState>();
+                        st.flush();
                         let state = app.state::<ParryRuntimeState>();
                         let expired = check_monotonic_expired(&state);
                         if expired || !state.deep_focus_locked.load(Ordering::SeqCst) {
@@ -713,6 +800,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scan_processes,
             poll_foreground_window,
+            apps::discover_user_apps,
+            shield::configure_shield_enforcement,
+            shield::dismiss_shield_overlay,
+            shield::snooze_shield_enforcement,
+            shield::get_latest_interception,
+            shield::test_shield_interception,
+            get_engine_diagnostics,
+            trigger_emergency_override,
+            screentime::get_screen_time_summary,
             set_deep_focus_lock,
             start_monotonic_session,
             get_monotonic_remaining,

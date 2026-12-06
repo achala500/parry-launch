@@ -1,6 +1,4 @@
-65a99976b7fb0a1320de78acc1f2093f3f468d5fd2a9619a281cfcfb32444ef0  latest.json
-f670b3585a92ea01cbe9b98b14f41614773377acf486d97c44eb6b5f19e554ef  PARRY_0.2.0_x64_en-US.msi
-487a7b6524b55284e428a927cecb35543670feb00fde626ed5b4d2b3f49dbc5f  PARRY_0.2.0_x64-setup.exe
-c0159f18b2e21b224d99f0caab33413c87670935aee6972fc847dbd649e6cc22  PARRY-Chrome-Edge-Extension-v0.2.0.zip
-ee801c07c25e3e1f3d5df5cdae49c36302bb65822b52cdf4e3abb612fc4d7cf8  parry-client-source-v0.2.0.zip
-fbc807cbf29f73933f2ae04393363ffa85956e94a69c5266b33e6929e53ad0f9  PARRY-Windows11-Build-And-Signing-Kit-v0.2.0.zip
+c0159f18b2e21b224d99f0caab33413c87670935aee6972fc847dbd649e6cc22  PARRY-Chrome-Edge-Extension-v0.3.0.zip
+fbc807cbf29f73933f2ae04393363ffa85956e94a69c5266b33e6929e53ad0f9  PARRY-Windows11-Build-And-Signing-Kit-v0.3.0.zip
+9d5da7c63051907ac75280ce3731ee736bd3808924d7589b1d1692190d2341ba  latest.json
+1846efe26129003390d50146a6b36934382b2202adea7fd930715da14b41e4b0  parry-client-source-v0.3.0.zip

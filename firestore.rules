@@ -15,12 +15,80 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'FOUNDER';
     }
 
-    // Per-user profile and nested state (policies, schedules, sessions)
+    function isRecordOwner() {
+      return isSignedIn()
+        && (
+          resource == null
+          || resource.data.uid == request.auth.uid
+          || resource.data.userId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+        );
+    }
+
+    function isWritingOwnRecord() {
+      return isSignedIn()
+        && (
+          request.resource.data.uid == request.auth.uid
+          || request.resource.data.userId == request.auth.uid
+          || request.resource.data.ownerId == request.auth.uid
+        );
+    }
+
+    // Per-user profile and nested state (shared across StudySync & PARRY)
     match /users/{uid} {
       allow read, write: if isOwner(uid) || isFounder();
     }
     match /users/{uid}/{subpath=**} {
       allow read, write: if isOwner(uid) || isFounder();
+    }
+
+    // StudySync app collections (preserved alongside PARRY on studysync-al-2026)
+    match /licenses/{licenseId} {
+      allow read: if isFounder() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if isFounder();
+    }
+    match /app_groups/{uid} {
+      allow read, write: if isOwner(uid) || isFounder();
+    }
+    match /study_sessions/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /subjects/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /tasks/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /notes/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /decks/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /flashcards/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /exams/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /goals/{docId} {
+      allow read, update, delete: if isRecordOwner() || isFounder();
+      allow create: if isWritingOwnRecord() || isFounder();
+    }
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+    match /leaderboard/{entryId} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(entryId) || isWritingOwnRecord() || isFounder();
     }
 
     // Admin registry: owner read-only, never client-writable
@@ -71,7 +139,7 @@ service cloud.firestore {
       allow read, write: if isFounder();
     }
 
-    // Live site-wide runtime controls (readable by web/desktop clients, writable only by Founder)
+    // Live site-wide & desktop OTA push runtime controls
     match /system_config/{docId} {
       allow read: if true;
       allow write: if isFounder();

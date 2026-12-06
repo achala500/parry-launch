@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   DEFAULT_RUNTIME_CONFIG,
   IconActivity,
   IconAlert,
@@ -45,6 +55,7 @@ import {
   type SystemRuntimeConfig,
   type TelemetryBatch,
   type TranslateFn,
+  type UpdateUrgency,
   type User,
   type VipLink,
 } from '@parry/shared';
@@ -170,25 +181,26 @@ const STUDIO_STYLES = `
 `;
 
 function Sparkline({ points, color }: { points: number[]; color: string }) {
-  const max = Math.max(1, ...points);
-  const poly = points
-    .map((v, i) => {
-      const x = (i / Math.max(1, points.length - 1)) * 68;
-      const y = 20 - (v / max) * 16;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const data = useMemo(
+    () => (points.length > 1 ? points : [1, points[0] ?? 1]).map((v, i) => ({ idx: i, v })),
+    [points],
+  );
   return (
-    <svg width="64" height="24" viewBox="0 0 72 24" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <polyline
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={poly}
-      />
-    </svg>
+    <div style={{ width: 74, height: 30, flexShrink: 0 }} aria-hidden="true">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 2, right: 2, left: 2, bottom: 2 }}>
+          <Area
+            type="monotone"
+            dataKey="v"
+            stroke={color}
+            strokeWidth={2}
+            fill={color}
+            fillOpacity={0.18}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -767,16 +779,21 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
   // Usage & Insights filter
   const [selectedRoute, setSelectedRoute] = useState<string>('all');
 
-  // Releases & VIP drafts
+  // Releases & VIP drafts + Live Desktop OTA Notice drafts
   const [newVipCode, setNewVipCode] = useState('');
   const [newVipNote, setNewVipNote] = useState('');
-  const [clVersion, setClVersion] = useState('0.2.0');
+  const [clVersion, setClVersion] = useState('0.3.0');
   const [clTitle, setClTitle] = useState('');
   const [clDate, setClDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [clChannel, setClChannel] = useState<'stable' | 'beta'>('stable');
   const [clPlatforms, setClPlatforms] = useState('Windows 11, Windows 10, Web Account');
   const [clSummary, setClSummary] = useState('');
   const [clHighlights, setClHighlights] = useState('');
+  const [otaVersionInput, setOtaVersionInput] = useState('0.3.0');
+  const [otaUrgencyInput, setOtaUrgencyInput] = useState<UpdateUrgency>('recommended');
+  const [otaNotesInput, setOtaNotesInput] = useState(
+    DEFAULT_RUNTIME_CONFIG.releaseNotes || '',
+  );
 
   // Support Inbox filters, drafts, and busy ticket ID
   const [ticketPlatform, setTicketPlatform] = useState<'all' | FeedbackPlatform>('all');
@@ -818,7 +835,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
       if (ghRes.ok) {
         const rel = (await ghRes.json()) as { tag_name?: string; body?: string; published_at?: string };
         setOtaManifest({
-          version: (rel.tag_name || '0.2.0').replace(/^v/, ''),
+          version: (rel.tag_name || '0.3.0').replace(/^v/, ''),
           notes: rel.body || 'GitHub Release',
           pub_date: rel.published_at || new Date().toISOString(),
           platforms: {},
@@ -906,6 +923,9 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
         ? { ...DEFAULT_RUNTIME_CONFIG, ...(sysSnap.data() as Partial<SystemRuntimeConfig>) }
         : DEFAULT_RUNTIME_CONFIG;
       setRuntimeCfg(mergedCfg);
+      setOtaVersionInput(mergedCfg.latestVersion || '0.3.0');
+      setOtaUrgencyInput(mergedCfg.updateUrgency || 'recommended');
+      setOtaNotesInput(mergedCfg.releaseNotes || DEFAULT_RUNTIME_CONFIG.releaseNotes || '');
 
       setDbDocs({
         users: uSnap ? uSnap.docs.map((d) => ({ id: d.id, data: d.data() })) : [],
@@ -960,7 +980,6 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
       );
       return { step, label: formatJourneyStep(step), count: uniqueSessions.size };
     });
-    const maxFunnel = Math.max(1, ...funnel.map((f) => f.count));
     const visits = funnel[0]?.count || 0;
     const downloads = funnel[2]?.count || 0;
     const downloadRate = visits > 0 ? Math.round((downloads / visits) * 100) : 0;
@@ -985,7 +1004,6 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
       grid,
       maxHeat,
       funnel,
-      maxFunnel,
       downloadRate,
       frictionRate,
       hotspots: hotspots.slice(0, 20),
@@ -1201,6 +1219,32 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
     }
   };
 
+  const handlePushLiveOtaNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanVer = otaVersionInput.trim() || '0.3.0';
+    const nextCfg: SystemRuntimeConfig = {
+      ...runtimeCfg,
+      latestVersion: cleanVer,
+      updateUrgency: otaUrgencyInput,
+      releaseNotes: otaNotesInput.trim(),
+      updatedAt: new Date().toISOString(),
+      updatedBy: user.uid,
+    };
+    setRuntimeCfg(nextCfg);
+    try {
+      await setDoc(doc(getFirebaseDb(), 'system_config', 'runtime'), nextCfg, { merge: true });
+      await logAction(
+        'push_live_ota',
+        `v${cleanVer}`,
+        `urgency=${otaUrgencyInput}: ${otaNotesInput.trim().slice(0, 80)}`,
+      );
+      pushNotice(`Live desktop update notice pushed for v${cleanVer} (${otaUrgencyInput}).`, 'success');
+      void loadAll();
+    } catch (err) {
+      handleMutationError(err);
+    }
+  };
+
   const handleSaveTicket = async (tk: FeedbackTicket, status: FeedbackTicket['status']) => {
     if (!tk.id) return;
     const adminNote = (replyDrafts[tk.id] ?? tk.adminNote ?? '').trim();
@@ -1239,6 +1283,13 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
   const inspectedEntry = screenedMembers.find((item) => item.member.uid === inspectedUid) ?? null;
   const openTicketsCount = tickets.filter((tk) => tk.status !== 'resolved').length;
   const flaggedMembersCount = screenedMembers.filter((s) => s.screening.trustStatus !== 'Quiet').length;
+  const avgHealthScore =
+    screenedMembers.length > 0
+      ? Math.round(
+          screenedMembers.reduce((sum, item) => sum + item.screening.healthScore, 0) /
+            screenedMembers.length,
+        )
+      : 0;
 
   const railItems: Array<{ id: StudioSection; label: string; badge?: string; icon: React.ReactNode }> = [
     { id: 'overview', label: tr('adminOverview'), icon: <IconTelemetry size={15} /> },
@@ -1473,6 +1524,12 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                   value: String(analytics.uniqueSessions),
                   color: 'var(--status-active)',
                   pts: analytics.trend,
+                },
+                {
+                  label: 'Avg Focus Score',
+                  value: screenedMembers.length > 0 ? String(avgHealthScore) : '--',
+                  color: 'var(--accent)',
+                  pts: screenedMembers.length > 0 ? screenedMembers.slice(0, 6).map((s) => s.screening.healthScore) : [0, 0],
                 },
                 {
                   label: 'Download Rate',
@@ -1758,26 +1815,36 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
               </div>
 
               <div style={{ paddingTop: 12, borderTop: '1px solid var(--hairline)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>Onboarding & Download Steps</div>
-                {analytics.funnel.map((row) => (
-                  <div key={row.step} className="parry-admin-funnel-row">
-                    <span style={{ color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {row.label}
-                    </span>
-                    <div style={{ height: 10, borderRadius: 9999, backgroundColor: 'var(--s-low)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          height: '100%',
-                          width: `${Math.round((row.count / analytics.maxFunnel) * 100)}%`,
-                          backgroundColor: 'var(--accent)',
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Onboarding & Download Funnel</div>
+                <div style={{ width: '100%', height: 220 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={analytics.funnel}
+                      layout="vertical"
+                      margin={{ top: 4, right: 16, left: 10, bottom: 4 }}
+                    >
+                      <XAxis type="number" tick={{ fill: 'var(--ink-2)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                      <YAxis
+                        type="category"
+                        dataKey="label"
+                        width={120}
+                        tick={{ fill: 'var(--ink-2)', fontSize: 11.5 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: 'var(--s)',
+                          border: '1px solid var(--hairline-strong)',
+                          borderRadius: 12,
+                          color: 'var(--ink)',
+                          fontSize: 12,
                         }}
                       />
-                    </div>
-                    <span className="tabular" style={{ textAlign: 'right' }}>
-                      {row.count}
-                    </span>
-                  </div>
-                ))}
+                      <Bar dataKey="count" name="Sessions" fill="var(--accent)" radius={[0, 6, 6, 0]} barSize={16} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </section>
 
@@ -1852,8 +1919,8 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
         {/* 4. RELEASES & VIP */}
         {section === 'releases' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div className="parry-grid-12">
-              <section className="parry-surface col-span-6 parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, alignItems: 'start' }}>
+              <section className="parry-surface parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ fontWeight: 600, fontSize: 16 }}>Publish Release Note</div>
                 <form onSubmit={handleCreateChangelog} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div className="parry-admin-release-fields">
@@ -1861,7 +1928,7 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                       type="text"
                       required
                       className="parry-input tabular"
-                      placeholder="0.2.0"
+                      placeholder="0.3.0"
                       value={clVersion}
                       onChange={(e) => setClVersion(e.target.value)}
                     />
@@ -1917,7 +1984,51 @@ export function AdminPage({ user, isFounder, onNotify, t }: AdminPageProps) {
                 </form>
               </section>
 
-              <aside className="parry-surface-low col-span-6 parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <aside className="parry-surface-low parry-admin-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Live Push Update Notice to Installed Desktop Apps */}
+                <form
+                  onSubmit={handlePushLiveOtaNotice}
+                  className="parry-surface"
+                  style={{ padding: 16, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontWeight: 600, fontSize: 15 }}>Push Live Desktop Update Notice</span>
+                    <span className="parry-badge parry-badge-accent tabular">
+                      v{runtimeCfg.latestVersion || '0.3.0'} · {runtimeCfg.updateUrgency || 'silent'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <input
+                      type="text"
+                      required
+                      className="parry-input tabular"
+                      placeholder="0.3.0"
+                      value={otaVersionInput}
+                      onChange={(e) => setOtaVersionInput(e.target.value)}
+                    />
+                    <select
+                      className="parry-select"
+                      value={otaUrgencyInput}
+                      onChange={(e) => setOtaUrgencyInput(e.target.value as UpdateUrgency)}
+                    >
+                      <option value="silent">Silent (no banner)</option>
+                      <option value="recommended">Recommended</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                  </div>
+                  <textarea
+                    className="parry-textarea"
+                    style={{ minHeight: 64 }}
+                    placeholder="Release notice summary shown inside desktop app..."
+                    value={otaNotesInput}
+                    onChange={(e) => setOtaNotesInput(e.target.value)}
+                  />
+                  <button type="submit" className="parry-btn parry-btn-tonal">
+                    <IconDownload size={14} />
+                    <span>Push update notice</span>
+                  </button>
+                </form>
+
                 <div className="parry-surface" style={{ padding: 16, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 600 }}>Desktop Update Feed</span>

@@ -7,3 +7,5 @@ export * from './theme';
 export * from './legal';
 export * from './ConsentBanner';
 export * from './LanguageSwitcher';
+export * from './motion';
+export * from './components/OpticalPrismCanvas';

@@ -1,6 +1,6 @@
 {
   "name": "@parry/shared",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "firebase": "^11.4.0",
-    "lucide-react": "^1.88.0"
+    "lucide-react": "^1.88.0",
+    "motion": "^15.0.1"
   },
   "peerDependencies": {
     "react": "^19.0.0"

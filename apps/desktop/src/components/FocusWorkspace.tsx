@@ -1,21 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { ExternalLink, Lock, Pause, Play, ShieldAlert, Square } from 'lucide-react';
 import {
-  IconAlert,
-  IconExternal,
-  IconLock,
-  IconPause,
-  IconPlay,
-  IconStop,
+  OpticalPrismCanvas,
   formatLocaleNumber,
   type EnforcementPolicy,
+  type InterceptionEvent,
   type Locale,
   type SessionBlueprint,
   type SessionDifficulty,
   type TranslateFn,
 } from '@parry/shared';
 import { createDesktopExtraTranslator } from '../desktopI18n';
+import { createV3Translator } from '../v3Labels';
 import { parseSessionIntent } from '../store';
-import { InterventionScreen } from './InterventionScreen';
+import { ShieldOverlayCard } from './ShieldOverlayWindow';
 
 export interface ActiveSessionState {
   title: string;
@@ -29,7 +28,7 @@ export interface ActiveSessionState {
   breaksTaken: number;
   nextCooldownMin: number;
   startedAt: string;
-  interventionTarget: string | null;
+  interventionTarget: InterceptionEvent | null;
 }
 
 interface FocusWorkspaceProps {
@@ -40,153 +39,20 @@ interface FocusWorkspaceProps {
   onStartSession: (blueprint: SessionBlueprint) => void;
   onTogglePause: () => void;
   onTakeBreak: (minutes: number) => void;
-  onEndSession: (completed: boolean) => void;
+  onEndSession: (completed: boolean, emergencyOverride?: boolean) => void;
   onDetachCapsule: () => void;
   onTriggerIntervention: (targetProcess: string) => void;
-  onResolveIntervention: (action: 'return' | 'break', breakMin?: number) => void;
+  onResolveIntervention: (action: 'return' | 'break' | 'emergency', breakMin?: number) => void;
 }
+
+const PRESETS_MIN = [25, 45, 60, 90];
+const HOLD_EMERGENCY_MS = 10_000;
 
 function formatClock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function FocusOrb({
-  progress,
-  active,
-  difficulty,
-  clockText,
-  subtitle,
-}: {
-  progress: number;
-  active: boolean;
-  difficulty: SessionDifficulty;
-  clockText: string;
-  subtitle: string;
-}) {
-  const radius = 112;
-  const circ = 2 * Math.PI * radius;
-  const offset = circ * (1 - Math.min(1, Math.max(0, progress)));
-
-  const glowColor =
-    difficulty === 'deep_focus'
-      ? 'var(--status-active)'
-      : difficulty === 'timeout'
-        ? 'var(--accent)'
-        : 'var(--ink-2)';
-
-  return (
-    <div style={{ position: 'relative', width: 272, height: 272, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {/* Machined Obsidian Glass Lens */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          width: 214,
-          height: 214,
-          borderRadius: 9999,
-          overflow: 'hidden',
-          backgroundColor: '#090a0d',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          boxShadow: 'inset 0 0 28px rgba(0, 0, 0, 0.72)',
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundColor: glowColor,
-            opacity: active ? 0.28 : 0.14,
-            maskImage:
-              'radial-gradient(circle at 42% 38%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.18) 56%, rgba(0,0,0,0) 82%)',
-            WebkitMaskImage:
-              'radial-gradient(circle at 42% 38%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.18) 56%, rgba(0,0,0,0) 82%)',
-            transition: 'opacity 320ms var(--ease-effect)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 50% 48%, rgba(9, 10, 13, 0.45) 0%, rgba(9, 10, 13, 0.18) 58%, rgba(9, 10, 13, 0.78) 100%)',
-          }}
-        />
-      </div>
-
-      {/* Layered GPU-composited Focus Orb Ring */}
-      <svg
-        width="272"
-        height="272"
-        viewBox="0 0 272 272"
-        className={active ? 'parry-orb-active' : undefined}
-        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
-      >
-        <defs>
-          <radialGradient id="parryOrbCore" cx="50%" cy="45%" r="55%">
-            <stop offset="0%" stopColor={glowColor} stopOpacity={active ? '0.24' : '0.12'} />
-            <stop offset="68%" stopColor="var(--s)" stopOpacity="0.04" />
-            <stop offset="100%" stopColor="var(--canvas)" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="parryOrbRing" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--accent)" />
-            <stop offset="55%" stopColor={glowColor} />
-            <stop offset="100%" stopColor="var(--ink)" stopOpacity="0.65" />
-          </linearGradient>
-        </defs>
-        <circle cx="136" cy="136" r="126" fill="url(#parryOrbCore)" />
-        <polygon
-          points="136,36 222,86 222,186 136,236 50,186 50,86"
-          fill="none"
-          stroke="rgba(255, 255, 255, 0.1)"
-          strokeWidth="1"
-        />
-        <circle cx="136" cy="136" r={radius} fill="none" stroke="var(--s-high)" strokeWidth="8" />
-        <circle
-          cx="136"
-          cy="136"
-          r={radius}
-          fill="none"
-          stroke="url(#parryOrbRing)"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-          transform="rotate(-90 136 136)"
-          style={{ transition: 'stroke-dashoffset 280ms var(--spring-fluid)' }}
-        />
-      </svg>
-
-      <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span
-          className="tabular display-tight"
-          style={{
-            fontSize: 48,
-            fontWeight: 700,
-            lineHeight: 1.05,
-            color: '#f5f7fa',
-            textShadow: '0 2px 14px rgba(9, 10, 13, 0.85)',
-          }}
-        >
-          {clockText}
-        </span>
-        <span
-          style={{
-            fontSize: 13,
-            color: 'rgba(245, 247, 250, 0.78)',
-            maxWidth: 180,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            textShadow: '0 1px 10px rgba(9, 10, 13, 0.85)',
-          }}
-        >
-          {subtitle}
-        </span>
-      </div>
-    </div>
-  );
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
 export function FocusWorkspace({
@@ -203,277 +69,419 @@ export function FocusWorkspace({
   onResolveIntervention,
 }: FocusWorkspaceProps) {
   const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
-  const [intentText, setIntentText] = useState('');
-  const [blueprint, setBlueprint] = useState<SessionBlueprint>(() =>
-    parseSessionIntent('', policies, t('focusPlanningTitle')),
-  );
+  const v3 = useMemo(() => createV3Translator(locale), [locale]);
 
-  // Calm pause screen
-  if (activeSession && activeSession.interventionTarget) {
+  const [intentInput, setIntentInput] = useState('');
+  const [minutes, setMinutes] = useState(50);
+  const [difficulty, setDifficulty] = useState<SessionDifficulty>('timeout');
+  const [policyId, setPolicyId] = useState(policies[0]?.id ?? '');
+
+  const [holdingEmergency, setHoldingEmergency] = useState(false);
+  const emergStartRef = useRef<number | null>(null);
+  const emergRafRef = useRef<number | null>(null);
+  const emergPillRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (emergRafRef.current !== null) cancelAnimationFrame(emergRafRef.current);
+    };
+  }, []);
+
+  if (activeSession?.interventionTarget) {
     const elapsedPct =
-      activeSession.totalSec > 0
-        ? ((activeSession.totalSec - activeSession.remainingSec) / activeSession.totalSec) * 100
-        : 0;
+      ((activeSession.totalSec - activeSession.remainingSec) / Math.max(1, activeSession.totalSec)) * 100;
     return (
-      <InterventionScreen
-        targetProcess={activeSession.interventionTarget}
+      <ShieldOverlayCard
+        interception={activeSession.interventionTarget}
         difficulty={activeSession.difficulty}
+        remainingSec={activeSession.remainingSec}
         elapsedPct={elapsedPct}
         nextCooldownMin={activeSession.nextCooldownMin}
         locale={locale}
         t={t}
         onReturnToFocus={() => onResolveIntervention('return')}
-        onTakeBreak={(min) => onResolveIntervention('break', min)}
+        onTakeBreak={(mins) => onResolveIntervention('break', mins)}
+        onEmergencyOverride={() => onResolveIntervention('emergency')}
       />
     );
   }
 
-  // Active Focus Centerpiece
-  if (activeSession) {
-    const progress =
-      activeSession.totalSec > 0
-        ? (activeSession.totalSec - activeSession.remainingSec) / activeSession.totalSec
-        : 0;
+  const startEmergencyHold = () => {
+    if (!activeSession || activeSession.difficulty !== 'deep_focus' || emergStartRef.current !== null) {
+      return;
+    }
+    setHoldingEmergency(true);
+    emergStartRef.current = performance.now();
 
-    return (
-      <div
-        className="parry-surface parry-enter"
-        style={{
-          padding: '36px 32px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 28,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <span className="parry-badge parry-badge-active">
-            <span style={{ width: 7, height: 7, borderRadius: 9999, backgroundColor: 'var(--status-active)' }} />
-            {t('activeFocusLabel')}
-          </span>
-          <span className="parry-badge">{activeSession.policy.name}</span>
-          <span className="parry-badge tabular">
-            {formatLocaleNumber(locale, activeSession.interceptionsBlocked, 0)} {t('interceptionsCount')}
-          </span>
-        </div>
+    const step = (now: number) => {
+      if (emergStartRef.current === null) return;
+      const pct = Math.min(1, (now - emergStartRef.current) / HOLD_EMERGENCY_MS);
+      emergPillRef.current?.style.setProperty('--hold-progress', pct.toFixed(4));
+      if (pct >= 1) {
+        emergStartRef.current = null;
+        emergRafRef.current = null;
+        setHoldingEmergency(false);
+        emergPillRef.current?.style.setProperty('--hold-progress', '0');
+        onEndSession(false, true);
+        return;
+      }
+      emergRafRef.current = requestAnimationFrame(step);
+    };
+    emergRafRef.current = requestAnimationFrame(step);
+  };
 
-        <FocusOrb
-          progress={progress}
-          active={!activeSession.paused}
-          difficulty={activeSession.difficulty}
-          clockText={formatClock(activeSession.remainingSec)}
-          subtitle={activeSession.title}
-        />
+  const cancelEmergencyHold = () => {
+    setHoldingEmergency(false);
+    emergStartRef.current = null;
+    if (emergRafRef.current !== null) {
+      cancelAnimationFrame(emergRafRef.current);
+      emergRafRef.current = null;
+    }
+    emergPillRef.current?.style.setProperty('--hold-progress', '0');
+  };
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-          {activeSession.difficulty === 'standard' && (
-            <>
-              <button type="button" className="parry-btn parry-btn-lg" onClick={onTogglePause}>
-                {activeSession.paused ? <IconPlay size={16} /> : <IconPause size={16} />}
-                {activeSession.paused ? t('resumeSession') : t('pauseSession')}
-              </button>
-              <button type="button" className="parry-btn parry-btn-lg" onClick={() => onTakeBreak(5)}>
-                {t('takeBreak5m')}
-              </button>
-            </>
-          )}
+  const selectedPolicy = policies.find((p) => p.id === policyId) ?? policies[0];
+  const progress = activeSession
+    ? (activeSession.totalSec - activeSession.remainingSec) / Math.max(1, activeSession.totalSec)
+    : 0;
 
-          {activeSession.difficulty === 'timeout' && (
-            <button
-              type="button"
-              className="parry-btn parry-btn-lg"
-              onClick={() =>
-                onTriggerIntervention(activeSession.policy.blockedProcesses[0] || t('takeBreak5m'))
-              }
-            >
-              <IconPause size={16} />
-              {t('pauseSession')}
-            </button>
-          )}
+  const clockText = activeSession
+    ? formatClock(activeSession.remainingSec)
+    : formatClock(minutes * 60);
 
-          <button
-            type="button"
-            className="parry-btn parry-btn-primary parry-btn-lg"
-            data-track-id="focus-detach-capsule"
-            onClick={onDetachCapsule}
-          >
-            <IconExternal size={16} />
-            {t('detachCapsule')}
-          </button>
+  const radius = 112;
+  const circ = 2 * Math.PI * radius;
+  const offset = circ * (1 - Math.min(1, Math.max(0, progress)));
 
-          <button
-            type="button"
-            className="parry-btn parry-btn-ghost parry-btn-lg"
-            data-track-id="focus-preview-intervention"
-            onClick={() =>
-              onTriggerIntervention(activeSession.policy.blockedProcesses[0] || 'Discord.exe')
-            }
-          >
-            <IconAlert size={16} />
-            {t('testIntervention')}
-          </button>
+  const handleComposerLaunch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (intentInput.trim()) {
+      const bp = parseSessionIntent(intentInput, policies, t('focusPlanningTitle'));
+      onStartSession(bp);
+      setIntentInput('');
+      return;
+    }
+    onStartSession({
+      title: selectedPolicy?.name || t('focusPlanningTitle'),
+      plannedMinutes: minutes,
+      difficulty,
+      policyId: selectedPolicy?.id || '',
+      waitingRoomSec: 8,
+      recoveryIntervalSec: selectedPolicy?.recoveryIntervalSec ?? 300,
+      targetProcesses: selectedPolicy?.blockedProcesses ?? [],
+    });
+  };
 
-          {activeSession.difficulty !== 'deep_focus' ? (
-            <button
-              type="button"
-              className="parry-btn parry-btn-danger parry-btn-lg"
-              data-track-id="focus-end-session"
-              onClick={() => onEndSession(false)}
-            >
-              <IconStop size={16} />
-              {t('endSession')}
-            </button>
-          ) : (
-            <span className="parry-badge parry-badge-accent" style={{ height: 44, padding: '0 16px' }}>
-              <IconLock size={14} />
-              {t('difficultyDeepFocus')}
-            </span>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Planning Mode
-  const tiers: Array<{ id: SessionDifficulty; title: string; desc: string }> = [
-    { id: 'standard', title: t('difficultyStandard'), desc: t('difficultyStandardDesc') },
-    { id: 'timeout', title: t('difficultyTimeout'), desc: t('difficultyTimeoutDesc') },
-    { id: 'deep_focus', title: t('difficultyDeepFocus'), desc: t('difficultyDeepFocusDesc') },
-  ];
-
-  const resolvedTitle = intentText.trim() ? blueprint.title : t('focusPlanningTitle');
+  const tierDesc =
+    difficulty === 'deep_focus'
+      ? t('difficultyDeepFocusDesc')
+      : difficulty === 'timeout'
+        ? t('difficultyTimeoutDesc')
+        : t('difficultyStandardDesc');
 
   return (
     <div className="parry-grid-12 parry-enter">
-      {/* Left 7 cols: Living Focus Orb + Intent Bar */}
+      {/* Left 7 Cols: Living Focus Orb Centerpiece */}
       <section
-        className="parry-surface col-span-7"
+        className="parry-surface parry-grain col-span-7"
         style={{
           padding: 32,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 24,
+          justifyContent: 'space-between',
+          gap: 22,
+          minHeight: 470,
         }}
       >
-        <FocusOrb
-          progress={0.25}
-          active={false}
-          difficulty={blueprint.difficulty}
-          clockText={`${String(blueprint.plannedMinutes).padStart(2, '0')}:00`}
-          subtitle={resolvedTitle}
-        />
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          <span
+            className={`parry-badge ${activeSession ? 'parry-badge-active' : 'parry-badge-accent'}`}
+          >
+            {activeSession ? activeSession.title : t('focusPlanningTitle')}
+          </span>
+          {activeSession && (
+            <span className="parry-badge tabular">
+              {formatLocaleNumber(locale, activeSession.interceptionsBlocked, 0)}{' '}
+              {t('interceptionsCount')}
+            </span>
+          )}
+        </div>
 
-        <div style={{ width: '100%', maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <input
-            type="text"
-            data-no-track="true"
-            className="parry-input"
-            value={intentText}
-            onChange={(e) => {
-              setIntentText(e.target.value);
-              setBlueprint(parseSessionIntent(e.target.value, policies, t('focusPlanningTitle')));
+        {/* Living Focus Orb */}
+        <div
+          style={{
+            position: 'relative',
+            width: 268,
+            height: 268,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: activeSession ? (activeSession.paused ? 0.55 : 0.92) : 0.72,
+              pointerEvents: 'none',
             }}
-            placeholder={t('focusComposerPlaceholder')}
-            aria-label={t('focusComposerLabel')}
-          />
+          >
+            <OpticalPrismCanvas
+              size={224}
+              active={Boolean(activeSession && !activeSession.paused)}
+              paused={Boolean(activeSession?.paused)}
+              difficulty={activeSession?.difficulty ?? difficulty}
+              progress={progress}
+            />
+          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {[25, 50, 90, 120].map((m) => (
+          <svg width="268" height="268" viewBox="0 0 268 268" style={{ transform: 'rotate(-90deg)' }}>
+            <defs>
+              <linearGradient id="parryOrbArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--accent)" />
+                <stop offset="100%" stopColor="var(--status-active)" />
+              </linearGradient>
+            </defs>
+            <circle cx="134" cy="134" r={radius} fill="none" stroke="var(--s-high)" strokeWidth="7" />
+            <circle
+              cx="134"
+              cy="134"
+              r={radius}
+              fill="none"
+              stroke="url(#parryOrbArcGrad)"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={circ}
+              strokeDashoffset={offset}
+              style={{ transition: 'stroke-dashoffset 600ms var(--spring-fluid)' }}
+            />
+          </svg>
+
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+            }}
+          >
+            <span
+              className="tabular display-tight"
+              style={{ fontSize: 48, fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1 }}
+            >
+              {clockText}
+            </span>
+            <span style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 8 }}>
+              {activeSession ? t('remainingTime') : selectedPolicy?.name}
+            </span>
+          </div>
+        </div>
+
+        {/* Active vs Idle Primary Controls */}
+        {!activeSession ? (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <motion.button
+              whileTap={{ scale: 0.975 }}
+              type="button"
+              className="parry-btn parry-btn-primary parry-btn-lg"
+              onClick={handleComposerLaunch}
+            >
+              <Play size={16} />
+              <span>{t('startSession')}</span>
+            </motion.button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, width: '100%' }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <button type="button" className="parry-btn parry-btn-tonal" onClick={onDetachCapsule}>
+                <ExternalLink size={15} />
+                <span>{t('detachCapsule')}</span>
+              </button>
+
+              {activeSession.difficulty !== 'deep_focus' && (
+                <>
+                  <button type="button" className="parry-btn" onClick={onTogglePause}>
+                    {activeSession.paused ? <Play size={15} /> : <Pause size={15} />}
+                    <span>{activeSession.paused ? t('resumeSession') : t('pauseSession')}</span>
+                  </button>
+                  <button type="button" className="parry-btn" onClick={() => onTakeBreak(5)}>
+                    {t('takeBreak5m')}
+                  </button>
+                  <button
+                    type="button"
+                    className="parry-btn parry-btn-danger"
+                    onClick={() => onEndSession(false)}
+                  >
+                    <Square size={14} />
+                    <span>{t('endSession')}</span>
+                  </button>
+                </>
+              )}
+
+              {activeSession.difficulty === 'deep_focus' && (
+                <span className="parry-badge" style={{ height: 34 }}>
+                  <Lock size={13} />
+                  <span>{t('difficultyDeepFocus')}</span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                className="parry-btn"
+                onClick={() =>
+                  onTriggerIntervention(activeSession.policy.blockedProcesses[0] || 'Discord.exe')
+                }
+              >
+                <ShieldAlert size={14} />
+                <span>{t('testIntervention')}</span>
+              </button>
+            </div>
+
+            {/* Legal 10s Continuous Emergency Override Valve during Deep Focus */}
+            {activeSession.difficulty === 'deep_focus' && (
+              <button
+                ref={emergPillRef}
+                type="button"
+                className="parry-btn parry-hold-pill"
+                data-holding={holdingEmergency}
+                onPointerDown={startEmergencyHold}
+                onPointerUp={cancelEmergencyHold}
+                onPointerLeave={cancelEmergencyHold}
+                onPointerCancel={cancelEmergencyHold}
+                style={{ minWidth: 244, height: 36, padding: '0 16px', fontSize: 12 }}
+              >
+                <span className="parry-hold-fill" aria-hidden="true" />
+                <span>{holdingEmergency ? v3('emergencyValveHolding') : v3('emergencyValveLabel')}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Right 5 Cols: Focus Composer & Mode Tiers (recedes smoothly while active) */}
+      <motion.aside
+        animate={{ opacity: activeSession ? 0.65 : 1 }}
+        transition={{ duration: 0.2 }}
+        className="parry-surface-low col-span-5"
+        style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 18, alignSelf: 'start' }}
+      >
+        <form onSubmit={handleComposerLaunch} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--ink-2)', marginBottom: 6 }}>
+              {t('focusComposerLabel')}
+            </label>
+            <input
+              type="text"
+              data-no-track="true"
+              className="parry-input"
+              placeholder={t('focusComposerPlaceholder')}
+              value={intentInput}
+              onChange={(e) => setIntentInput(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ink-2)', marginBottom: 6 }}>
+              <span>{t('durationMinutes')}</span>
+              <span className="tabular" style={{ fontWeight: 600, color: 'var(--ink)' }}>
+                {formatLocaleNumber(locale, minutes, 0)}
+                {dx('minUnit')}
+              </span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
+              {PRESETS_MIN.map((m) => (
                 <button
                   key={m}
                   type="button"
-                  className={`parry-btn tabular ${blueprint.plannedMinutes === m ? 'parry-btn-tonal' : ''}`}
-                  style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-                  onClick={() => setBlueprint({ ...blueprint, plannedMinutes: m })}
+                  className={`parry-btn tabular ${minutes === m ? 'parry-btn-tonal' : ''}`}
+                  style={{ height: 34 }}
+                  onClick={() => setMinutes(m)}
                 >
                   {formatLocaleNumber(locale, m, 0)}
                   {dx('minUnit')}
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              className="parry-btn parry-btn-primary parry-btn-lg"
-              data-track-id="focus-start-session"
-              onClick={() => onStartSession({ ...blueprint, title: resolvedTitle })}
-            >
-              <IconPlay size={16} />
-              {t('startSession')}
-            </button>
+            <input
+              type="range"
+              min={5}
+              max={240}
+              step={5}
+              value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+              style={{ width: '100%', accentColor: 'var(--accent)' }}
+              aria-label={t('durationMinutes')}
+            />
           </div>
-        </div>
-      </section>
 
-      {/* Right 5 cols: 3 Session Mode Tiers + Rule Selector */}
-      <aside
-        className="parry-surface-low col-span-5"
-        style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}
-      >
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>
-          {t('difficultyLabel')}
-        </div>
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--ink-2)', marginBottom: 6 }}>
+              {t('difficultyLabel')}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+              {(
+                [
+                  { id: 'standard', label: t('difficultyStandard') },
+                  { id: 'timeout', label: t('difficultyTimeout') },
+                  { id: 'deep_focus', label: t('difficultyDeepFocus') },
+                ] as const
+              ).map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  className={`parry-btn ${difficulty === tier.id ? 'parry-btn-tonal' : ''}`}
+                  style={{ height: 34, fontSize: 12.5 }}
+                  onClick={() => setDifficulty(tier.id)}
+                >
+                  {tier.label}
+                </button>
+              ))}
+            </div>
+            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-2)', lineHeight: 1.5 }}>
+              {tierDesc}
+            </p>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {tiers.map((tier) => {
-            const selected = blueprint.difficulty === tier.id;
-            return (
-              <button
-                key={tier.id}
-                type="button"
-                data-track-id={`difficulty-tier-${tier.id}`}
-                onClick={() => setBlueprint({ ...blueprint, difficulty: tier.id })}
-                style={{
-                  textAlign: 'left',
-                  padding: 14,
-                  borderRadius: 14,
-                  border: `1px solid ${selected ? 'var(--accent)' : 'var(--hairline)'}`,
-                  backgroundColor: selected ? 'var(--accent-tonal)' : 'var(--s)',
-                  color: 'var(--ink)',
-                  cursor: 'pointer',
-                  fontFamily: 'var(--font-sans)',
-                  transition: 'border-color 160ms var(--ease-effect), background-color 160ms var(--ease-effect)',
-                }}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>{tier.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 4, lineHeight: 1.45 }}>
-                  {tier.desc}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--ink-2)', marginBottom: 6 }}>
+              {v3('ruleGroupTitle')}
+            </label>
+            <select
+              data-no-track="true"
+              className="parry-select"
+              value={selectedPolicy?.id || ''}
+              onChange={(e) => setPolicyId(e.target.value)}
+            >
+              {policies.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({formatLocaleNumber(locale, p.blockedProcesses.length, 0)} {v3('shieldedAppsCount')})
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--hairline)' }}>
-          <label style={{ display: 'block', fontSize: 12, color: 'var(--ink-2)', marginBottom: 6 }}>
-            {t('policyLabel')}
-          </label>
-          <select
-            data-no-track="true"
-            className="parry-select"
-            value={blueprint.policyId}
-            onChange={(e) => {
-              const p = policies.find((item) => item.id === e.target.value);
-              if (p) {
-                setBlueprint({
-                  ...blueprint,
-                  policyId: p.id,
-                  difficulty: p.difficulty,
-                  targetProcesses: p.blockedProcesses,
-                });
-              }
-            }}
-          >
-            {policies.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </aside>
+          <button type="submit" className="parry-btn parry-btn-primary parry-btn-lg">
+            {t('startSession')}
+          </button>
+        </form>
+      </motion.aside>
     </div>
   );
 }

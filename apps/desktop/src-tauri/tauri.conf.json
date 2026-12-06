@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PARRY",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "app.parry.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -27,28 +27,53 @@
         "label": "capsule",
         "title": "PARRY",
         "url": "/?view=capsule",
-        "width": 324,
-        "height": 56,
+        "width": 320,
+        "height": 52,
         "resizable": false,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "visible": false
+      },
+      {
+        "label": "shield",
+        "title": "PARRY Shield",
+        "url": "/?view=shield",
+        "width": 500,
+        "height": 580,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' https: http://127.0.0.1:* data: blob: 'unsafe-inline'; img-src 'self' https: data: blob: asset: https://asset.localhost; style-src 'self' https: 'unsafe-inline'; font-src 'self' https: data:; connect-src 'self' https: wss: http://127.0.0.1:*;"
     }
   },
   "bundle": {
     "active": true,
     "publisher": "PARRY",
     "copyright": "Copyright (c) 2026 PARRY",
+    "license": "Proprietary",
+    "licenseFile": "LICENSE.txt",
+    "category": "Productivity",
     "shortDescription": "PARRY Focus Workspace",
-    "longDescription": "PARRY is a calm, process-level focus workspace for Windows 11.",
+    "longDescription": "PARRY is a calm, non-destructive focus and Screen Time workspace for Windows 11.",
     "targets": ["msi", "nsis"],
     "createUpdaterArtifacts": true,
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -192,7 +192,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
   const [priority, setPriority] = useState<FeedbackPriority>(
     initialDraft?.priority || 'normal',
   );
-  const [appVersion, setAppVersion] = useState(initialDraft?.appVersion || '0.2.0');
+  const [appVersion, setAppVersion] = useState(initialDraft?.appVersion || '0.3.0');
   const [subject, setSubject] = useState(initialDraft?.subject || '');
   const [message, setMessage] = useState(initialDraft?.message || '');
 
@@ -264,7 +264,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
         category,
         platform,
         priority,
-        appVersion: appVersion.trim() || '0.2.0',
+        appVersion: appVersion.trim() || '0.3.0',
         subject: subject.trim(),
         message: message.trim().slice(0, 4000),
         source: 'web',
@@ -298,7 +298,7 @@ export function SupportPage({ user, t, locale = 'en', onOpenAuth }: SupportPageP
 
   const handleCopyReport = async () => {
     const reportText = [
-      `PARRY Support Note (v${appVersion || '0.2.0'})`,
+      `PARRY Support Note (v${appVersion || '0.3.0'})`,
       `Email: ${email.trim()}`,
       `Platform: ${platform}`,
       `Topic: ${category}`,

@@ -13,32 +13,38 @@ const WALKTHROUGH_KEY = 'parry_walkthrough_done_v3';
 
 export const DEFAULT_POLICIES: EnforcementPolicy[] = [
   {
-    id: 'pol-timeout-shield',
-    name: 'Timeout',
+    id: 'pol-deep-work',
+    name: 'Deep Work',
     difficulty: 'timeout',
     blockedProcesses: ['Discord.exe', 'Steam.exe', 'Spotify.exe', 'Telegram.exe'],
+    blockedTitleKeywords: ['reddit', 'twitch', 'instagram'],
+    alwaysAllowedExes: ['SystemSettings.exe', 'CalculatorApp.exe', 'PhoneExperienceHost.exe'],
     recoveryIntervalSec: 300,
-    waitingRoomSec: 6,
+    waitingRoomSec: 8,
     enabled: true,
     updatedAt: new Date().toISOString(),
   },
   {
     id: 'pol-deep-focus',
-    name: 'Deep Focus',
+    name: 'Strict Sprint',
     difficulty: 'deep_focus',
     blockedProcesses: ['Discord.exe', 'Steam.exe', 'WhatsApp.exe', 'Slack.exe', 'EpicGamesLauncher.exe'],
+    blockedTitleKeywords: ['reddit', 'twitch', 'tiktok'],
+    alwaysAllowedExes: ['SystemSettings.exe', 'CalculatorApp.exe', 'PhoneExperienceHost.exe'],
     recoveryIntervalSec: 180,
-    waitingRoomSec: 6,
+    waitingRoomSec: 8,
     enabled: true,
     updatedAt: new Date().toISOString(),
   },
   {
-    id: 'pol-standard',
-    name: 'Standard',
+    id: 'pol-evening-winddown',
+    name: 'Evening Wind-Down',
     difficulty: 'standard',
     blockedProcesses: ['Discord.exe', 'Steam.exe'],
+    blockedTitleKeywords: [],
+    alwaysAllowedExes: ['SystemSettings.exe', 'CalculatorApp.exe', 'PhoneExperienceHost.exe'],
     recoveryIntervalSec: 300,
-    waitingRoomSec: 6,
+    waitingRoomSec: 8,
     enabled: true,
     updatedAt: new Date().toISOString(),
   },
@@ -49,7 +55,15 @@ export function loadPolicies(): EnforcementPolicy[] {
     const raw = localStorage.getItem(POLICIES_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as EnforcementPolicy[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((p) => ({
+          ...p,
+          blockedTitleKeywords: Array.isArray(p.blockedTitleKeywords) ? p.blockedTitleKeywords : [],
+          alwaysAllowedExes: Array.isArray(p.alwaysAllowedExes)
+            ? p.alwaysAllowedExes
+            : ['SystemSettings.exe', 'CalculatorApp.exe', 'PhoneExperienceHost.exe'],
+        }));
+      }
     }
   } catch {
     // fallback
@@ -123,7 +137,7 @@ export function parseSessionIntent(
   let difficulty: SessionDifficulty = 'timeout';
   if (/\b(deep|exam|thesis|final|strict)\b/.test(lower)) {
     difficulty = 'deep_focus';
-  } else if (/\b(standard|light|review|draft)\b/.test(lower)) {
+  } else if (/\b(standard|light|review|draft|evening)\b/.test(lower)) {
     difficulty = 'standard';
   }
 
@@ -148,7 +162,7 @@ export function parseSessionIntent(
     plannedMinutes,
     difficulty,
     policyId: matchedPolicy.id,
-    waitingRoomSec: 6,
+    waitingRoomSec: 8,
     recoveryIntervalSec: matchedPolicy.recoveryIntervalSec,
     targetProcesses: matchedPolicy.blockedProcesses,
   };

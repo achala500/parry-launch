@@ -1,19 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  BarChart3,
+  LogIn,
+  MessageSquare,
+  Minus,
+  Settings,
+  ShieldCheck,
+  Square,
+  Target,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
 import {
   COOKIE_POLICY_VERSION,
   ConsentBanner,
   CookiePreferencesModal,
-  IconCalendar,
-  IconClose,
-  IconFocus,
-  IconLogIn,
-  IconMaximize,
-  IconMessageSquare,
-  IconMinimize,
-  IconSettings,
-  IconShield,
-  IconTelemetry,
-  IconUser,
+  DEFAULT_RUNTIME_CONFIG,
   LanguageSwitcher,
   ParryAnalyticsEngine,
   ParryMark,
@@ -35,69 +38,178 @@ import {
   type EnforcementPolicy,
   type FocusSchedule,
   type FocusSession,
+  type InstalledApp,
+  type InterceptionEvent,
   type Locale,
   type PlanTier,
-  type ProcessEntry,
   type SessionBlueprint,
   type SessionDifficulty,
   type SyncQueueState,
+  type SystemRuntimeConfig,
   type ThemeMode,
+  type UpdateUrgency,
   type User,
 } from '@parry/shared';
 import {
+  DESKTOP_APP_VERSION,
+  buildEnforcementPayload,
   checkForNativeUpdate,
   clearMonotonicSession,
   closeMainWindow,
+  configureShieldEnforcement,
   detachNativeCapsule,
+  discoverUserApps,
+  dismissShieldOverlay,
+  getLatestInterception,
+  listenEmergencyOverride,
+  listenInterceptions,
   minimizeMainWindow,
   nativeHealthCheck,
-  pollForegroundWindow,
-  scanNativeProcesses,
   sendDesktopNotification,
   setDeepFocusLock,
   setLaunchAtStartup,
+  snoozeShieldEnforcement,
   startMonotonicSession,
   syncNativeCapsule,
   toggleMaximizeMainWindow,
+  triggerEmergencyOverride,
   updateTrayTooltip,
   type UpdateInfo,
 } from './bridge';
 import { createDesktopExtraTranslator } from './desktopI18n';
+import { createV3Translator } from './v3Labels';
 import { installDesktopErrorListeners, recordDesktopError } from './stats';
 import {
-  isWalkthroughDone,
   loadPolicies,
   loadSchedules,
   loadSessions,
   savePolicies,
   saveSchedules,
   saveSessions,
-  setWalkthroughDone,
 } from './store';
 import { syncQueue } from './syncQueue';
-import { BootSplash, type BootStep } from './components/BootSplash';
 import { CapsuleView } from './components/CapsuleView';
 import { FocusWorkspace, type ActiveSessionState } from './components/FocusWorkspace';
-import { PoliciesView } from './components/PoliciesView';
-import { SchedulesView } from './components/SchedulesView';
-import { TelemetryView } from './components/TelemetryView';
+import { RulesView } from './components/RulesView';
+import { InsightsView } from './components/InsightsView';
 import { SupportView } from './components/SupportView';
 import { SettingsView } from './components/SettingsView';
 import { AccountPanel } from './components/AccountPanel';
-import { WalkthroughModal } from './components/WalkthroughModal';
-import { UpdaterToast } from './components/UpdaterToast';
+import { UpdaterBanner } from './components/UpdaterBanner';
 import { TermsModal } from './components/TermsModal';
+import { ShieldOverlayCard } from './components/ShieldOverlayWindow';
 
-type DesktopTab = 'focus' | 'policies' | 'schedules' | 'telemetry' | 'support' | 'settings';
+type DesktopTab = 'focus' | 'rules' | 'insights' | 'support' | 'settings';
+
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TOS_VERSION_KEY = 'parry_tos_version';
 const TOS_ACCEPTED_AT_KEY = 'parry_tos_accepted_at';
 
+function playCalmChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(528, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.35);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.65);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.68);
+  } catch {
+    // ignore WebAudio restrictions
+  }
+}
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function StandaloneShieldWindow({ locale }: { locale: Locale }) {
+  const t = useMemo(() => createTranslator(locale), [locale]);
+  const [eventData, setEventData] = useState<InterceptionEvent>(() => ({
+    appId: 'discord.exe',
+    appName: 'Distracting app',
+    exeName: 'Discord.exe',
+    iconDataUrl: null,
+    windowTitle: '',
+    difficulty: 'timeout',
+    remainingSec: 1200,
+    nextCooldownMin: 15,
+    timestamp: new Date().toISOString(),
+  }));
+
+  useEffect(() => {
+    void getLatestInterception().then((ev) => {
+      if (ev) setEventData(ev);
+    });
+    let unlisten: (() => void) | null = null;
+    void listenInterceptions((ev) => setEventData(ev)).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  const difficulty: SessionDifficulty =
+    eventData.difficulty === 'deep_focus'
+      ? 'deep_focus'
+      : eventData.difficulty === 'standard'
+        ? 'standard'
+        : 'timeout';
+
+  return (
+    <div
+      data-tauri-drag-region
+      style={{
+        minHeight: '100vh',
+        backgroundColor: 'var(--canvas)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <ShieldOverlayCard
+        interception={eventData}
+        difficulty={difficulty}
+        remainingSec={eventData.remainingSec ?? 1200}
+        elapsedPct={50}
+        nextCooldownMin={eventData.nextCooldownMin ?? 15}
+        locale={locale}
+        t={t}
+        onReturnToFocus={() => void dismissShieldOverlay()}
+        onTakeBreak={(mins) => void snoozeShieldEnforcement(mins)}
+        onEmergencyOverride={() => void triggerEmergencyOverride()}
+      />
+    </div>
+  );
+}
+
 export function App() {
-  const isCapsuleWindow = useMemo(
-    () => new URLSearchParams(window.location.search).get('view') === 'capsule',
+  const viewParam = useMemo(
+    () => new URLSearchParams(window.location.search).get('view'),
     [],
   );
+  const isCapsuleWindow = viewParam === 'capsule';
+  const isShieldWindow = viewParam === 'shield';
+  const isPrimaryWindow = !isCapsuleWindow && !isShieldWindow;
 
   const [theme, setTheme] = useState<ThemeMode>(
     () => (localStorage.getItem('parry_theme') as ThemeMode) || 'dark',
@@ -112,15 +224,20 @@ export function App() {
   const [launchAtStartup, setStartupState] = useState<boolean>(
     () => localStorage.getItem('parry_launch_startup') === 'true',
   );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(
+    () => localStorage.getItem('parry_sound_enabled') !== 'false',
+  );
+
   const t = useMemo(() => createTranslator(locale), [locale]);
   const dx = useMemo(() => createDesktopExtraTranslator(locale), [locale]);
+  const v3 = useMemo(() => createV3Translator(locale), [locale]);
 
   const [tab, setTab] = useState<DesktopTab>('focus');
   const [policies, setPolicies] = useState<EnforcementPolicy[]>(() => loadPolicies());
   const [schedules, setSchedules] = useState<FocusSchedule[]>(() => loadSchedules());
   const [sessions, setSessions] = useState<FocusSession[]>(() => loadSessions());
-  const [processes, setProcesses] = useState<ProcessEntry[]>([]);
-  const [scanning, setScanning] = useState(false);
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
+  const [scanningApps, setScanningApps] = useState(false);
 
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -134,8 +251,13 @@ export function App() {
 
   const [syncState, setSyncState] = useState<SyncQueueState>(() => syncQueue.getState());
   const [accountOpen, setAccountOpen] = useState(false);
-  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [nativeUpdate, setNativeUpdate] = useState<UpdateInfo | null>(null);
+  const [runtimeOta, setRuntimeOta] = useState<{
+    version: string;
+    notes: string;
+    urgency: UpdateUrgency;
+  } | null>(null);
+  const [otaDismissed, setOtaDismissed] = useState(false);
 
   const [tosAcceptedVersion, setTosAcceptedVersion] = useState<string | null>(
     () => localStorage.getItem(TOS_VERSION_KEY),
@@ -144,15 +266,6 @@ export function App() {
     () => localStorage.getItem(TOS_ACCEPTED_AT_KEY),
   );
   const [termsReviewOpen, setTermsReviewOpen] = useState(false);
-
-  const [bootSteps, setBootSteps] = useState<BootStep[]>([
-    { id: 'engine', labelKey: 'bootEngine', status: 'running' },
-    { id: 'monitor', labelKey: 'bootMonitor', status: 'pending' },
-    { id: 'session', labelKey: 'bootSession', status: 'pending' },
-    { id: 'updater', labelKey: 'bootUpdater', status: 'pending' },
-  ]);
-  const [bootDone, setBootDone] = useState(isCapsuleWindow);
-  const [bootFading, setBootFading] = useState(false);
 
   const analyticsRef = useRef<ParryAnalyticsEngine | null>(null);
   const [consentState, setConsentState] = useState<boolean | null>(null);
@@ -168,11 +281,11 @@ export function App() {
       },
   );
 
-  // Privacy-safe global error ring buffer listeners
+  // Privacy-safe global error ring buffer
   useEffect(() => {
-    if (isCapsuleWindow) return;
+    if (!isPrimaryWindow) return;
     return installDesktopErrorListeners();
-  }, [isCapsuleWindow]);
+  }, [isPrimaryWindow]);
 
   useEffect(() => {
     applyAppearanceToDom(theme, accent, locale);
@@ -196,9 +309,8 @@ export function App() {
     return () => mq.removeEventListener('change', onSystemChange);
   }, [theme, accent, locale, defaultDifficulty, user, syncEnabled]);
 
-  // Consent-based pointer & interaction diagnostics (strictly inside PARRY windows)
   useEffect(() => {
-    if (isCapsuleWindow) return;
+    if (!isPrimaryWindow) return;
     const engine = new ParryAnalyticsEngine({
       app: 'desktop',
       getUid: () => user?.uid ?? null,
@@ -212,26 +324,47 @@ export function App() {
     if (engine.getConsent() === true) engine.start();
     return () => engine.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCapsuleWindow]);
+  }, [isPrimaryWindow]);
 
   useEffect(() => {
     analyticsRef.current?.notifyRouteChange(`/desktop/${tab}`);
   }, [tab]);
 
-  // Periodic 6-hour silent OTA check
+  // OTA Update Check + Runtime Config Push Poll (on launch & every 6 hours)
   useEffect(() => {
-    if (isCapsuleWindow) return;
-    const id = window.setInterval(() => {
-      void checkForNativeUpdate().then((upd) => {
-        if (upd) setUpdateInfo(upd);
-      });
-    }, SIX_HOURS_MS);
-    return () => window.clearInterval(id);
-  }, [isCapsuleWindow]);
+    if (!isPrimaryWindow) return;
+    const pollUpdates = async () => {
+      try {
+        const snap = await getDoc(doc(getFirebaseDb(), 'system_config', 'runtime'));
+        if (snap.exists()) {
+          const cfg = { ...DEFAULT_RUNTIME_CONFIG, ...(snap.data() as Partial<SystemRuntimeConfig>) };
+          const targetVer = (cfg.latestVersion || '').trim();
+          const urgency: UpdateUrgency = cfg.updateUrgency || 'silent';
+          if (targetVer && compareSemver(targetVer, DESKTOP_APP_VERSION) > 0 && urgency !== 'silent') {
+            setRuntimeOta({
+              version: targetVer,
+              notes: cfg.releaseNotes || DEFAULT_RUNTIME_CONFIG.releaseNotes || '',
+              urgency,
+            });
+          } else {
+            setRuntimeOta(null);
+          }
+        }
+      } catch {
+        // offline
+      }
+      const upd = await checkForNativeUpdate().catch(() => null);
+      if (upd) setNativeUpdate(upd);
+    };
 
-  // Subscribe once to Auth + SyncQueue (never tear down on syncEnabled toggle)
+    void pollUpdates();
+    const id = window.setInterval(() => void pollUpdates(), SIX_HOURS_MS);
+    return () => window.clearInterval(id);
+  }, [isPrimaryWindow]);
+
+  // Auth + SyncQueue initialization
   useEffect(() => {
-    if (isCapsuleWindow) return;
+    if (!isPrimaryWindow) return;
     const unsubSync = syncQueue.subscribe(setSyncState);
     const unsubAuth = onAuthStateChanged(getFirebaseAuth(), async (nextUser) => {
       setUser(nextUser);
@@ -264,16 +397,16 @@ export function App() {
             if (data.defaultDifficulty) {
               setDefaultDifficulty(data.defaultDifficulty as SessionDifficulty);
             }
-            if (typeof data.displayName === 'string' && data.displayName.trim()) {
-              setProfileDisplayName(data.displayName);
-            } else {
-              setProfileDisplayName(nextUser.displayName || null);
-            }
-            if (typeof data.photoURL === 'string' && data.photoURL) {
-              setProfilePhotoUrl(data.photoURL);
-            } else {
-              setProfilePhotoUrl(nextUser.photoURL || null);
-            }
+            setProfileDisplayName(
+              typeof data.displayName === 'string' && data.displayName.trim()
+                ? data.displayName
+                : nextUser.displayName || null,
+            );
+            setProfilePhotoUrl(
+              typeof data.photoURL === 'string' && data.photoURL
+                ? data.photoURL
+                : nextUser.photoURL || null,
+            );
             if (data.tosAcceptedVersion === TOS_VERSION) {
               localStorage.setItem(TOS_VERSION_KEY, TOS_VERSION);
               setTosAcceptedVersion(TOS_VERSION);
@@ -284,7 +417,7 @@ export function App() {
             }
           }
         } catch {
-          // offline or restricted
+          // offline
         }
         void syncQueue.flush(nextUser.uid, syncEnabledRef.current);
       } else {
@@ -298,92 +431,97 @@ export function App() {
       unsubSync();
       unsubAuth();
     };
-  }, [isCapsuleWindow]);
+  }, [isPrimaryWindow]);
 
-  // Flush pending queue when re-enabling sync while signed in
+  // Discover user apps + native health check on mount
   useEffect(() => {
-    if (isCapsuleWindow) return;
-    if (user && syncEnabled) {
-      void syncQueue.flush(user.uid, true);
-    }
-  }, [isCapsuleWindow, user, syncEnabled]);
+    if (!isPrimaryWindow) return;
+    void nativeHealthCheck();
+    setScanningApps(true);
+    void discoverUserApps()
+      .then((list) => setInstalledApps(list))
+      .finally(() => setScanningApps(false));
+  }, [isPrimaryWindow]);
 
-  // Boot sequence
+  // Keep Rust 400ms enforcement engine continuously synchronized with session, policies, and schedules
   useEffect(() => {
-    if (isCapsuleWindow) return;
-    let cancelled = false;
-    const mark = (id: BootStep['id'], status: BootStep['status']) => {
-      setBootSteps((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)));
-    };
-
-    const runBoot = async () => {
-      await nativeHealthCheck();
-      if (cancelled) return;
-      mark('engine', 'done');
-      mark('monitor', 'running');
-
-      const allBlocked = policies.flatMap((p) => (p.enabled ? p.blockedProcesses : []));
-      const procs = await scanNativeProcesses(allBlocked).catch(() => []);
-      if (cancelled) return;
-      setProcesses(procs);
-      mark('monitor', 'done');
-      mark('session', 'running');
-
-      await new Promise((r) => setTimeout(r, 100));
-      if (cancelled) return;
-      mark('session', 'done');
-      mark('updater', 'running');
-
-      const upd = await checkForNativeUpdate().catch(() => null);
-      if (cancelled) return;
-      if (upd) setUpdateInfo(upd);
-      mark('updater', 'done');
-
-      setBootFading(true);
-      window.setTimeout(() => {
-        if (!cancelled) {
-          setBootDone(true);
-          if (!isWalkthroughDone()) setWalkthroughOpen(true);
-        }
-      }, 260);
-    };
-
-    void runBoot();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCapsuleWindow]);
-
-  useEffect(() => {
+    if (!isPrimaryWindow) return;
     const locked = Boolean(activeSession && activeSession.difficulty === 'deep_focus');
     void setDeepFocusLock(locked);
+    void configureShieldEnforcement(
+      buildEnforcementPayload({
+        active: Boolean(activeSession),
+        paused: Boolean(activeSession?.paused),
+        activePolicy: activeSession?.policy ?? policies[0] ?? null,
+        policies,
+        schedules,
+        sessionTitle: activeSession?.title ?? '',
+        remainingSec: activeSession?.remainingSec ?? 0,
+        nextCooldownMin: activeSession?.nextCooldownMin ?? 15,
+      }),
+    );
     if (!activeSession) {
       void clearMonotonicSession();
       void updateTrayTooltip(t('brand'));
     }
-  }, [activeSession, t]);
+  }, [isPrimaryWindow, activeSession, policies, schedules, t]);
 
+  // Subscribe to real-time 400ms Rust shield interceptions & emergency overrides
   useEffect(() => {
-    if (!activeSession || activeSession.paused || activeSession.interventionTarget) return;
-    const pollId = window.setInterval(() => {
-      void pollForegroundWindow(activeSession.policy.blockedProcesses, true).then((fg) => {
-        if (fg?.blocked) {
-          setActiveSession((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  interventionTarget: fg.processName || fg.title,
-                  interceptionsBlocked: prev.interceptionsBlocked + 1,
-                }
-              : null,
-          );
-        }
-      });
-    }, 2500);
-    return () => window.clearInterval(pollId);
-  }, [activeSession]);
+    if (!isPrimaryWindow) return;
+    let unlistenIntercept: (() => void) | null = null;
+    let unlistenEmergency: (() => void) | null = null;
 
+    void listenInterceptions((ev) => {
+      setActiveSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              interventionTarget: ev,
+              interceptionsBlocked: prev.interceptionsBlocked + 1,
+            }
+          : prev,
+      );
+    }).then((fn) => {
+      unlistenIntercept = fn;
+    });
+
+    void listenEmergencyOverride(() => {
+      setActiveSession((prev) => {
+        if (!prev) return null;
+        const elapsedMin = Math.max(1, Math.round((prev.totalSec - prev.remainingSec) / 60));
+        const rec: FocusSession = {
+          id: `sess-${Date.now()}`,
+          title: prev.title,
+          policyId: prev.policy.id,
+          policyName: prev.policy.name,
+          difficulty: prev.difficulty,
+          plannedMinutes: prev.plannedMinutes,
+          actualMinutes: elapsedMin,
+          interceptionsBlocked: prev.interceptionsBlocked,
+          breaksTaken: prev.breaksTaken,
+          completed: false,
+          emergencyOverride: true,
+          emergencyOverrideAt: new Date().toISOString(),
+          startedAt: prev.startedAt,
+          endedAt: new Date().toISOString(),
+        };
+        const nextList = [rec, ...loadSessions()];
+        saveSessions(nextList);
+        setSessions(nextList);
+        return null;
+      });
+    }).then((fn) => {
+      unlistenEmergency = fn;
+    });
+
+    return () => {
+      unlistenIntercept?.();
+      unlistenEmergency?.();
+    };
+  }, [isPrimaryWindow]);
+
+  // Countdown tick
   useEffect(() => {
     if (!activeSession || activeSession.paused || activeSession.interventionTarget) return;
     const id = window.setInterval(() => {
@@ -424,6 +562,8 @@ export function App() {
             return nextList;
           });
           void clearMonotonicSession();
+          void dismissShieldOverlay();
+          if (soundEnabled) playCalmChime();
           void sendDesktopNotification(
             t('brand'),
             `${prev.title} — ${dx('sessionCompleteLabel')} (${formatLocaleNumber(locale, prev.plannedMinutes, 0)}${dx('minUnit')})`,
@@ -435,34 +575,14 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [activeSession, user, syncEnabled, locale, t, dx]);
-
-  const tabRefs = useRef<Record<DesktopTab, HTMLButtonElement | null>>({
-    focus: null,
-    policies: null,
-    schedules: null,
-    telemetry: null,
-    support: null,
-    settings: null,
-  });
-  const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({
-    left: 4,
-    width: 88,
-  });
-
-  useEffect(() => {
-    const syncPill = () => {
-      const el = tabRefs.current[tab];
-      if (el) setPillStyle({ left: el.offsetLeft, width: el.offsetWidth });
-    };
-    syncPill();
-    window.addEventListener('resize', syncPill);
-    void document.fonts?.ready?.then(syncPill).catch(() => {});
-    return () => window.removeEventListener('resize', syncPill);
-  }, [tab, locale, bootDone]);
+  }, [activeSession, user, syncEnabled, locale, t, dx, soundEnabled]);
 
   if (isCapsuleWindow) {
     return <CapsuleView locale={locale} />;
+  }
+
+  if (isShieldWindow) {
+    return <StandaloneShieldWindow locale={locale} />;
   }
 
   const needsTosAcceptance = tosAcceptedVersion !== TOS_VERSION;
@@ -473,7 +593,7 @@ export function App() {
       localStorage.setItem(TOS_VERSION_KEY, TOS_VERSION);
       localStorage.setItem(TOS_ACCEPTED_AT_KEY, now);
     } catch {
-      // ignore storage restrictions
+      // ignore
     }
     setTosAcceptedVersion(TOS_VERSION);
     setTosAcceptedAt(now);
@@ -499,16 +619,48 @@ export function App() {
     }
   };
 
-  const handleScanProcesses = async () => {
-    setScanning(true);
+  const handleRefreshApps = async () => {
+    setScanningApps(true);
     try {
-      const blocked = policies.flatMap((p) => (p.enabled ? p.blockedProcesses : []));
-      const list = await scanNativeProcesses(blocked);
-      setProcesses(list);
-      analyticsRef.current?.trackFeature('scan_processes', list.length);
+      const list = await discoverUserApps();
+      setInstalledApps(list);
     } finally {
-      setScanning(false);
+      setScanningApps(false);
     }
+  };
+
+  const handleSavePolicy = (pol: EnforcementPolicy) => {
+    const exists = policies.some((p) => p.id === pol.id);
+    const next = exists ? policies.map((p) => (p.id === pol.id ? pol : p)) : [pol, ...policies];
+    setPolicies(next);
+    savePolicies(next);
+    syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
+    if (activeSession && activeSession.policy.id === pol.id) {
+      setActiveSession((prev) => (prev ? { ...prev, policy: pol } : null));
+    }
+  };
+
+  const handleDeletePolicy = (id: string) => {
+    const next = policies.filter((p) => p.id !== id);
+    if (next.length === 0) return;
+    setPolicies(next);
+    savePolicies(next);
+    syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
+  };
+
+  const handleToggleShieldAppFromInsights = (exeName: string) => {
+    const targetPolicy = activeSession?.policy ?? policies[0];
+    if (!targetPolicy) return;
+    const key = exeName.trim().toLowerCase();
+    const exists = targetPolicy.blockedProcesses.some((p) => p.trim().toLowerCase() === key);
+    const nextBlocked = exists
+      ? targetPolicy.blockedProcesses.filter((p) => p.trim().toLowerCase() !== key)
+      : [...targetPolicy.blockedProcesses, exeName];
+    handleSavePolicy({
+      ...targetPolicy,
+      blockedProcesses: nextBlocked,
+      updatedAt: new Date().toISOString(),
+    });
   };
 
   const handleStartSession = (bp: SessionBlueprint) => {
@@ -529,13 +681,10 @@ export function App() {
       startedAt: new Date().toISOString(),
       interventionTarget: null,
     });
-    void updateTrayTooltip(
-      `${t('brand')} · ${formatLocaleNumber(locale, bp.plannedMinutes, 0)} ${dx('minutesLeftSuffix')}`,
-    );
     analyticsRef.current?.trackFunnel('session_start', bp.difficulty);
   };
 
-  const handleEndSession = (completed: boolean) => {
+  const handleEndSession = (completed: boolean, emergencyOverride = false) => {
     if (!activeSession) return;
     const elapsedMin = Math.max(
       1,
@@ -552,6 +701,9 @@ export function App() {
       interceptionsBlocked: activeSession.interceptionsBlocked,
       breaksTaken: activeSession.breaksTaken,
       completed,
+      ...(emergencyOverride
+        ? { emergencyOverride: true, emergencyOverrideAt: new Date().toISOString() }
+        : {}),
       startedAt: activeSession.startedAt,
       endedAt: new Date().toISOString(),
     };
@@ -559,15 +711,21 @@ export function App() {
     setSessions(nextList);
     saveSessions(nextList);
     syncQueue.enqueue('sessions', nextList, user?.uid ?? null, syncEnabled);
-    void clearMonotonicSession();
+    if (emergencyOverride) {
+      void triggerEmergencyOverride();
+    } else {
+      void clearMonotonicSession();
+      void dismissShieldOverlay();
+    }
     setActiveSession(null);
   };
 
   const handleExportJson = () => {
     const bundle = {
       exportedAt: new Date().toISOString(),
+      appVersion: DESKTOP_APP_VERSION,
       account: user ? { uid: user.uid, email: user.email, plan } : { mode: 'local' },
-      preferences: { theme, accent, locale, defaultDifficulty, launchAtStartup },
+      preferences: { theme, accent, locale, defaultDifficulty, launchAtStartup, soundEnabled },
       policies,
       schedules,
       sessions,
@@ -583,12 +741,11 @@ export function App() {
   };
 
   const tabs: Array<{ id: DesktopTab; label: string; icon: React.ReactNode }> = [
-    { id: 'focus', label: t('navFocus'), icon: <IconFocus size={15} /> },
-    { id: 'policies', label: t('navPolicies'), icon: <IconShield size={15} /> },
-    { id: 'schedules', label: t('navSchedules'), icon: <IconCalendar size={15} /> },
-    { id: 'telemetry', label: t('navTelemetry'), icon: <IconTelemetry size={15} /> },
-    { id: 'support', label: t('navSupport'), icon: <IconMessageSquare size={15} /> },
-    { id: 'settings', label: t('navSettings'), icon: <IconSettings size={15} /> },
+    { id: 'focus', label: t('navFocus'), icon: <Target size={15} /> },
+    { id: 'rules', label: v3('navRules'), icon: <ShieldCheck size={15} /> },
+    { id: 'insights', label: v3('navInsights'), icon: <BarChart3 size={15} /> },
+    { id: 'support', label: t('navSupport'), icon: <MessageSquare size={15} /> },
+    { id: 'settings', label: t('navSettings'), icon: <Settings size={15} /> },
   ];
 
   const resolvedName =
@@ -598,10 +755,12 @@ export function App() {
     dx('memberFallback');
   const resolvedAvatar = profilePhotoUrl || user?.photoURL || null;
 
+  const visibleOtaVersion = nativeUpdate?.version || runtimeOta?.version || null;
+  const visibleOtaNotes = nativeUpdate?.notes || runtimeOta?.notes || '';
+  const visibleOtaUrgency: UpdateUrgency = runtimeOta?.urgency ?? 'recommended';
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--canvas)' }}>
-      {!bootDone && <BootSplash steps={bootSteps} fading={bootFading} t={t} />}
-
       {/* Custom Frameless Win11 40px Titlebar */}
       <div
         data-tauri-drag-region
@@ -653,30 +812,22 @@ export function App() {
           {authLoading ? (
             <div
               aria-busy="true"
-              style={{
-                width: 82,
-                height: 28,
-                borderRadius: 9999,
-                backgroundColor: 'var(--s-high)',
-                opacity: 0.6,
-              }}
+              style={{ width: 80, height: 28, borderRadius: 9999, backgroundColor: 'var(--s-high)', opacity: 0.6 }}
             />
           ) : !user ? (
             <button
               type="button"
               className="parry-btn parry-btn-tonal"
-              data-track-id="desktop-titlebar-signin"
               onClick={() => setAccountOpen(true)}
               style={{ height: 28, padding: '0 10px', fontSize: 12 }}
             >
-              <IconLogIn size={13} />
+              <LogIn size={13} />
               <span>{t('signIn')}</span>
             </button>
           ) : (
             <button
               type="button"
               className="parry-btn parry-btn-ghost"
-              data-track-id="desktop-account-chip"
               onClick={() => setAccountOpen(true)}
               style={{ height: 28, padding: '0 10px', fontSize: 12, gap: 6 }}
             >
@@ -687,7 +838,7 @@ export function App() {
                   style={{ width: 18, height: 18, borderRadius: 9999, objectFit: 'cover' }}
                 />
               ) : (
-                <IconUser size={13} />
+                <UserIcon size={13} />
               )}
               <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {resolvedName}
@@ -702,7 +853,7 @@ export function App() {
             style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
             onClick={() => void minimizeMainWindow()}
           >
-            <IconMinimize size={13} />
+            <Minus size={13} />
           </button>
           <button
             type="button"
@@ -711,7 +862,7 @@ export function App() {
             style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
             onClick={() => void toggleMaximizeMainWindow()}
           >
-            <IconMaximize size={12} />
+            <Square size={12} />
           </button>
           <button
             type="button"
@@ -720,34 +871,67 @@ export function App() {
             style={{ width: 32, height: 28, padding: 0, borderRadius: 8 }}
             onClick={() => void closeMainWindow()}
           >
-            <IconClose size={13} />
+            <X size={13} />
           </button>
         </div>
       </div>
 
-      {/* Centered Sliding Tonal Capsule Navigation */}
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '18px 24px 4px', overflowX: 'auto' }}>
+      {/* Live OTA Update Banner pushed via /system_config/runtime or latest.json */}
+      {!otaDismissed && visibleOtaVersion && (
+        <UpdaterBanner
+          visibleVersion={visibleOtaVersion}
+          releaseNotes={visibleOtaNotes}
+          urgency={visibleOtaUrgency}
+          nativeUpdate={nativeUpdate}
+          locale={locale}
+          onDismiss={() => setOtaDismissed(true)}
+        />
+      )}
+
+      {/* Centered Motion LayoutId Sliding Capsule Navigation (recedes calmly during active focus) */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          padding: '18px 24px 4px',
+          overflowX: 'auto',
+          opacity: activeSession && !activeSession.paused && tab === 'focus' ? 0.78 : 1,
+          transition: 'opacity 220ms var(--ease-effect)',
+        }}
+      >
         <nav className="parry-tabs" aria-label={dx('workspaceNavLabel')}>
-          <div
-            className="parry-tab-pill"
-            style={{ width: pillStyle.width, transform: `translateX(${pillStyle.left}px)` }}
-          />
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              ref={(el) => {
-                tabRefs.current[item.id] = el;
-              }}
-              type="button"
-              className="parry-tab-btn"
-              data-active={tab === item.id}
-              data-track-id={`desktop-tab-${item.id}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
+          {tabs.map((item) => {
+            const isActive = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="parry-tab-btn"
+                data-active={isActive}
+                onClick={() => setTab(item.id)}
+                style={{ position: 'relative' }}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="desktop-nav-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 9999,
+                      backgroundColor: 'var(--s-high)',
+                      border: '1px solid var(--hairline-strong)',
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  {item.icon}
+                  <span>{item.label}</span>
+                </span>
+              </button>
+            );
+          })}
         </nav>
       </div>
 
@@ -764,6 +948,7 @@ export function App() {
               setActiveSession((prev) => (prev ? { ...prev, paused: !prev.paused } : null))
             }
             onTakeBreak={(minutes) => {
+              void snoozeShieldEnforcement(minutes);
               setActiveSession((prev) =>
                 prev
                   ? {
@@ -789,18 +974,40 @@ export function App() {
                 paused: activeSession.paused,
               });
             }}
-            onTriggerIntervention={(targetProcess) =>
+            onTriggerIntervention={(targetProcess) => {
+              const matchedApp = installedApps.find(
+                (a) => a.exeName.toLowerCase() === targetProcess.toLowerCase(),
+              );
               setActiveSession((prev) =>
                 prev
                   ? {
                       ...prev,
-                      interventionTarget: targetProcess,
+                      interventionTarget: {
+                        appId: matchedApp?.id || targetProcess.toLowerCase(),
+                        appName: matchedApp?.name || targetProcess.replace(/\.exe$/i, ''),
+                        exeName: matchedApp?.exeName || targetProcess,
+                        iconDataUrl: matchedApp?.iconDataUrl ?? null,
+                        windowTitle: '',
+                        difficulty: prev.difficulty,
+                        remainingSec: prev.remainingSec,
+                        nextCooldownMin: prev.nextCooldownMin,
+                        timestamp: new Date().toISOString(),
+                      },
                       interceptionsBlocked: prev.interceptionsBlocked + 1,
                     }
                   : null,
-              )
-            }
-            onResolveIntervention={(action) =>
+              );
+            }}
+            onResolveIntervention={(action, mins) => {
+              if (action === 'emergency') {
+                handleEndSession(false, true);
+                return;
+              }
+              if (action === 'break') {
+                void snoozeShieldEnforcement(mins ?? 5);
+              } else {
+                void dismissShieldOverlay();
+              }
               setActiveSession((prev) =>
                 prev
                   ? {
@@ -814,58 +1021,37 @@ export function App() {
                       paused: action === 'break' ? true : prev.paused,
                     }
                   : null,
-              )
-            }
+              );
+            }}
           />
         )}
 
-        {tab === 'policies' && (
-          <PoliciesView
+        {tab === 'rules' && (
+          <RulesView
             policies={policies}
-            processes={processes}
-            scanning={scanning}
-            locale={locale}
-            t={t}
-            onSavePolicy={(pol) => {
-              const exists = policies.some((p) => p.id === pol.id);
-              const next = exists
-                ? policies.map((p) => (p.id === pol.id ? pol : p))
-                : [pol, ...policies];
-              setPolicies(next);
-              savePolicies(next);
-              syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
-            }}
-            onDeletePolicy={(id) => {
-              const next = policies.filter((p) => p.id !== id);
-              if (next.length === 0) return;
-              setPolicies(next);
-              savePolicies(next);
-              syncQueue.enqueue('policies', next, user?.uid ?? null, syncEnabled);
-            }}
-            onScanProcesses={() => void handleScanProcesses()}
-          />
-        )}
-
-        {tab === 'schedules' && (
-          <SchedulesView
             schedules={schedules}
-            policies={policies}
+            apps={installedApps}
+            scanningApps={scanningApps}
             locale={locale}
             t={t}
+            onSavePolicy={handleSavePolicy}
+            onDeletePolicy={handleDeletePolicy}
             onSaveSchedules={(next) => {
               setSchedules(next);
               saveSchedules(next);
               syncQueue.enqueue('schedules', next, user?.uid ?? null, syncEnabled);
             }}
+            onRefreshApps={() => void handleRefreshApps()}
           />
         )}
 
-        {tab === 'telemetry' && (
-          <TelemetryView
-            sessions={sessions}
+        {tab === 'insights' && (
+          <InsightsView
             locale={locale}
+            activePolicy={activeSession?.policy ?? policies[0] ?? null}
+            sessions={sessions}
             t={t}
-            onStartFocus={() => setTab('focus')}
+            onToggleShieldApp={(exeName) => handleToggleShieldAppFromInsights(exeName)}
           />
         )}
 
@@ -890,13 +1076,23 @@ export function App() {
             theme={theme}
             accent={accent}
             locale={locale}
+            defaultDifficulty={defaultDifficulty}
             analyticsConsent={consentState === true}
             launchAtStartup={launchAtStartup}
+            soundEnabled={soundEnabled}
             tosAcceptedAt={tosAcceptedAt}
+            diagnosticsFallback={{
+              shieldEnforcing: Boolean(activeSession && !activeSession.paused),
+              blockedAppsCount: (activeSession?.policy ?? policies[0])?.blockedProcesses.length ?? 0,
+              blockedKeywordsCount: (activeSession?.policy ?? policies[0])?.blockedTitleKeywords?.length ?? 0,
+              alwaysAllowedCount: (activeSession?.policy ?? policies[0])?.alwaysAllowedExes?.length ?? 0,
+              schedulesEnabledCount: schedules.filter((s) => s.enabled).length,
+            }}
             t={t}
             onChangeTheme={setTheme}
             onChangeAccent={setAccent}
             onChangeLocale={setLocale}
+            onChangeDefaultDifficulty={setDefaultDifficulty}
             onToggleAnalytics={(allowed) => {
               applyConsentChoice({
                 preferences: cookiePrefs.preferences,
@@ -908,18 +1104,19 @@ export function App() {
               localStorage.setItem('parry_launch_startup', String(next));
               void setLaunchAtStartup(next);
             }}
-            onReplayWalkthrough={() => {
-              setWalkthroughDone(false);
-              setWalkthroughOpen(true);
+            onToggleSound={(next) => {
+              setSoundEnabled(next);
+              localStorage.setItem('parry_sound_enabled', String(next));
             }}
             onCheckUpdates={async () => {
               const upd = await checkForNativeUpdate();
               if (upd) {
-                setUpdateInfo(upd);
+                setNativeUpdate(upd);
                 return `${t('updateAvailable')} · v${upd.version}`;
               }
               return t('upToDate');
             }}
+            onOpenAccount={() => setAccountOpen(true)}
             onOpenTerms={() => setTermsReviewOpen(true)}
           />
         )}
@@ -958,30 +1155,7 @@ export function App() {
         }}
       />
 
-      <WalkthroughModal
-        open={bootDone && walkthroughOpen && !needsTosAcceptance && !termsReviewOpen}
-        isSignedIn={Boolean(user)}
-        processes={processes}
-        baselinePolicy={policies[0]}
-        locale={locale}
-        t={t}
-        onScanProcesses={() => void handleScanProcesses()}
-        onUpdateBaseline={(blocked) => {
-          const next = policies.map((p, idx) =>
-            idx === 0 ? { ...p, blockedProcesses: blocked, updatedAt: new Date().toISOString() } : p,
-          );
-          setPolicies(next);
-          savePolicies(next);
-        }}
-        onOpenAuth={() => setAccountOpen(true)}
-        onStepChange={(s) => analyticsRef.current?.trackFunnel('walkthrough_step', `step_${s}`)}
-        onFinish={() => {
-          setWalkthroughDone(true);
-          setWalkthroughOpen(false);
-        }}
-      />
-
-      {bootDone && (needsTosAcceptance || termsReviewOpen) && (
+      {(needsTosAcceptance || termsReviewOpen) && (
         <TermsModal
           open={true}
           blocking={needsTosAcceptance}
@@ -994,21 +1168,8 @@ export function App() {
         />
       )}
 
-      <UpdaterToast
-        update={updateInfo}
-        locale={locale}
-        t={t}
-        onDismiss={() => setUpdateInfo(null)}
-      />
-
       <ConsentBanner
-        visible={
-          bootDone &&
-          !needsTosAcceptance &&
-          !termsReviewOpen &&
-          !walkthroughOpen &&
-          consentState === null
-        }
+        visible={!needsTosAcceptance && !termsReviewOpen && consentState === null}
         t={t}
         onAllow={() => applyConsentChoice({ preferences: true, analytics: true })}
         onEssential={() => applyConsentChoice({ preferences: false, analytics: false })}

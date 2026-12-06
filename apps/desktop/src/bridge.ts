@@ -3,11 +3,16 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   BrowserAuthCallbackPayload,
+  EnforcementPolicy,
+  FocusSchedule,
   ForegroundWindowInfo,
+  InstalledApp,
+  InterceptionEvent,
   ProcessEntry,
+  ScreenTimeSummary,
 } from '@parry/shared';
 
-export const DESKTOP_APP_VERSION = '0.2.0';
+export const DESKTOP_APP_VERSION = '0.3.0';
 
 export interface CapsuleStatePayload {
   active: boolean;
@@ -42,6 +47,121 @@ export interface UpdateInfo {
   install: (onProgress?: (pct: number) => void) => Promise<void>;
 }
 
+export interface ShieldEnforcementPayload {
+  active: boolean;
+  paused: boolean;
+  blockedExes: string[];
+  blockedTitleKeywords: string[];
+  alwaysAllowedExes: string[];
+  difficulty: string;
+  sessionTitle: string;
+  remainingSec: number;
+  nextCooldownMin: number;
+  schedules: Array<{
+    id: string;
+    label: string;
+    days: number[];
+    startTime: string;
+    durationMin: number;
+    policyId: string;
+    enabled: boolean;
+  }>;
+  policies: Array<{
+    id: string;
+    difficulty: string;
+    blockedExes: string[];
+    blockedTitleKeywords: string[];
+    alwaysAllowedExes: string[];
+  }>;
+}
+
+export const ESSENTIAL_ALWAYS_ALLOWED_INFO: Array<{
+  id: string;
+  name: string;
+  exeName: string;
+}> = [
+  { id: 'systemsettings.exe', name: 'Windows Settings', exeName: 'SystemSettings.exe' },
+  { id: 'calculatorapp.exe', name: 'Calculator', exeName: 'CalculatorApp.exe' },
+  { id: 'phoneexperiencehost.exe', name: 'Phone Link', exeName: 'PhoneExperienceHost.exe' },
+  { id: 'sechealthui.exe', name: 'Windows Security', exeName: 'SecHealthUI.exe' },
+  { id: 'taskmgr.exe', name: 'Task Manager', exeName: 'Taskmgr.exe' },
+];
+
+const PREVIEW_SAMPLE_APPS: InstalledApp[] = [
+  {
+    id: 'chrome.exe',
+    name: 'Google Chrome',
+    exeName: 'chrome.exe',
+    exePath: '',
+    category: 'Browsers',
+    iconDataUrl: null,
+    isRunning: true,
+  },
+  {
+    id: 'discord.exe',
+    name: 'Discord',
+    exeName: 'Discord.exe',
+    exePath: '',
+    category: 'Social & Chat',
+    iconDataUrl: null,
+    isRunning: true,
+  },
+  {
+    id: 'spotify.exe',
+    name: 'Spotify',
+    exeName: 'Spotify.exe',
+    exePath: '',
+    category: 'Media',
+    iconDataUrl: null,
+    isRunning: false,
+  },
+  {
+    id: 'steam.exe',
+    name: 'Steam',
+    exeName: 'Steam.exe',
+    exePath: '',
+    category: 'Gaming',
+    iconDataUrl: null,
+    isRunning: false,
+  },
+  {
+    id: 'code.exe',
+    name: 'Visual Studio Code',
+    exeName: 'Code.exe',
+    exePath: '',
+    category: 'Productivity',
+    iconDataUrl: null,
+    isRunning: true,
+  },
+  {
+    id: 'notion.exe',
+    name: 'Notion',
+    exeName: 'Notion.exe',
+    exePath: '',
+    category: 'Productivity',
+    iconDataUrl: null,
+    isRunning: false,
+  },
+  {
+    id: 'telegram.exe',
+    name: 'Telegram',
+    exeName: 'Telegram.exe',
+    exePath: '',
+    category: 'Social & Chat',
+    iconDataUrl: null,
+    isRunning: false,
+  },
+  {
+    id: 'vlc.exe',
+    name: 'VLC Media Player',
+    exeName: 'vlc.exe',
+    exePath: '',
+    category: 'Media',
+    iconDataUrl: null,
+    isRunning: false,
+  },
+];
+
 export function isNativeShell(): boolean {
   try {
     return (
@@ -60,31 +180,15 @@ function detectFallbackOs(): { os: string; osVersion: string; arch: string } {
   const arch = /arm64|aarch64/i.test(ua) ? 'aarch64' : 'x86_64';
 
   if (/Windows/i.test(ua) || /Win/i.test(platform)) {
-    return {
-      os: 'windows',
-      osVersion: 'Windows 10 / 11',
-      arch,
-    };
+    return { os: 'windows', osVersion: 'Windows 10 / 11', arch };
   }
   if (/Mac/i.test(ua) || /Mac/i.test(platform)) {
-    return {
-      os: 'macos',
-      osVersion: 'macOS',
-      arch,
-    };
+    return { os: 'macos', osVersion: 'macOS', arch };
   }
   if (/Linux/i.test(ua) || /Linux/i.test(platform)) {
-    return {
-      os: 'linux',
-      osVersion: 'Linux',
-      arch,
-    };
+    return { os: 'linux', osVersion: 'Linux', arch };
   }
-  return {
-    os: platform || 'windows',
-    osVersion: platform || 'Desktop Preview',
-    arch,
-  };
+  return { os: platform || 'windows', osVersion: platform || 'Desktop', arch };
 }
 
 export async function nativeHealthCheck(): Promise<NativeHealthCheck> {
@@ -92,7 +196,7 @@ export async function nativeHealthCheck(): Promise<NativeHealthCheck> {
     try {
       return await invoke<NativeHealthCheck>('native_health_check');
     } catch {
-      // fall through to browser/preview fallback
+      // fall through
     }
   }
 
@@ -122,14 +226,272 @@ export async function nativeHealthCheck(): Promise<NativeHealthCheck> {
   };
 }
 
+export async function discoverUserApps(): Promise<InstalledApp[]> {
+  if (isNativeShell()) {
+    try {
+      const list = await invoke<InstalledApp[]>('discover_user_apps');
+      if (Array.isArray(list)) return list;
+    } catch {
+      // fall through
+    }
+  }
+  return PREVIEW_SAMPLE_APPS;
+}
+
+export function buildEnforcementPayload(params: {
+  active: boolean;
+  paused: boolean;
+  activePolicy: EnforcementPolicy | null;
+  policies: EnforcementPolicy[];
+  schedules: FocusSchedule[];
+  sessionTitle: string;
+  remainingSec: number;
+  nextCooldownMin: number;
+}): ShieldEnforcementPayload {
+  return {
+    active: params.active,
+    paused: params.paused,
+    blockedExes: params.activePolicy?.blockedProcesses ?? [],
+    blockedTitleKeywords: params.activePolicy?.blockedTitleKeywords ?? [],
+    alwaysAllowedExes: params.activePolicy?.alwaysAllowedExes ?? [],
+    difficulty: params.activePolicy?.difficulty ?? 'timeout',
+    sessionTitle: params.sessionTitle,
+    remainingSec: params.remainingSec,
+    nextCooldownMin: params.nextCooldownMin,
+    schedules: params.schedules.map((s) => ({
+      id: s.id,
+      label: s.label,
+      days: s.days,
+      startTime: s.startTime,
+      durationMin: s.durationMin,
+      policyId: s.policyId,
+      enabled: s.enabled,
+    })),
+    policies: params.policies.map((p) => ({
+      id: p.id,
+      difficulty: p.difficulty,
+      blockedExes: p.blockedProcesses,
+      blockedTitleKeywords: p.blockedTitleKeywords ?? [],
+      alwaysAllowedExes: p.alwaysAllowedExes ?? [],
+    })),
+  };
+}
+
+export async function configureShieldEnforcement(
+  payload: ShieldEnforcementPayload,
+): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('configure_shield_enforcement', { config: payload });
+  } catch {
+    // ignore outside native shell
+  }
+}
+
+export async function dismissShieldOverlay(): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('dismiss_shield_overlay');
+  } catch {
+    // ignore
+  }
+}
+
+export async function snoozeShieldEnforcement(minutes: number): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('snooze_shield_enforcement', { minutes });
+  } catch {
+    // ignore
+  }
+}
+
+export async function triggerEmergencyOverride(): Promise<void> {
+  if (!isNativeShell()) return;
+  try {
+    await invoke('trigger_emergency_override');
+  } catch {
+    // ignore
+  }
+}
+
+export interface EngineDiagnostics {
+  platform: string;
+  arch: string;
+  appVersion: string;
+  nativeReady: boolean;
+  shieldEnforcing: boolean;
+  shieldSnoozed: boolean;
+  deepFocusLocked: boolean;
+  blockedAppsCount: number;
+  blockedKeywordsCount: number;
+  alwaysAllowedCount: number;
+  schedulesEnabledCount: number;
+  todayScreenTimeSec: number;
+  todayPickups: number;
+  lastInterceptionApp: string | null;
+  lastInterceptionAt: string | null;
+}
+
+export async function getEngineDiagnostics(fallback?: {
+  shieldEnforcing?: boolean;
+  blockedAppsCount?: number;
+  blockedKeywordsCount?: number;
+  alwaysAllowedCount?: number;
+  schedulesEnabledCount?: number;
+}): Promise<EngineDiagnostics> {
+  if (isNativeShell()) {
+    try {
+      return await invoke<EngineDiagnostics>('get_engine_diagnostics');
+    } catch {
+      // fall through
+    }
+  }
+  const info = detectFallbackOs();
+  return {
+    platform: info.os,
+    arch: info.arch,
+    appVersion: DESKTOP_APP_VERSION,
+    nativeReady: false,
+    shieldEnforcing: Boolean(fallback?.shieldEnforcing),
+    shieldSnoozed: false,
+    deepFocusLocked: false,
+    blockedAppsCount: fallback?.blockedAppsCount ?? 0,
+    blockedKeywordsCount: fallback?.blockedKeywordsCount ?? 0,
+    alwaysAllowedCount: fallback?.alwaysAllowedCount ?? 0,
+    schedulesEnabledCount: fallback?.schedulesEnabledCount ?? 0,
+    todayScreenTimeSec: 0,
+    todayPickups: 0,
+    lastInterceptionApp: null,
+    lastInterceptionAt: null,
+  };
+}
+
+export async function testShieldInterception(appName?: string): Promise<InterceptionEvent | null> {
+  if (isNativeShell()) {
+    try {
+      return await invoke<InterceptionEvent>('test_shield_interception', { appName });
+    } catch {
+      // fall through
+    }
+  }
+  return {
+    appId: 'diagnostic-preview',
+    appName: appName || 'Shield Diagnostic Preview',
+    exeName: 'diagnostic-preview.exe',
+    iconDataUrl: null,
+    windowTitle: appName || 'Shield Diagnostic Preview',
+    difficulty: 'timeout',
+    remainingSec: 1500,
+    nextCooldownMin: 15,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export async function getLatestInterception(): Promise<InterceptionEvent | null> {
+  if (isNativeShell()) {
+    try {
+      return await invoke<InterceptionEvent | null>('get_latest_interception');
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    const raw = localStorage.getItem('parry_latest_interception');
+    if (raw) return JSON.parse(raw) as InterceptionEvent;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export async function listenInterceptions(
+  handler: (event: InterceptionEvent) => void,
+): Promise<UnlistenFn | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await listen<InterceptionEvent>('parry://interception', (ev) => {
+      try {
+        localStorage.setItem('parry_latest_interception', JSON.stringify(ev.payload));
+      } catch {
+        // ignore
+      }
+      handler(ev.payload);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function listenEmergencyOverride(handler: () => void): Promise<UnlistenFn | null> {
+  if (!isNativeShell()) return null;
+  try {
+    return await listen<boolean>('parry://emergency-override', () => handler());
+  } catch {
+    return null;
+  }
+}
+
+export async function getScreenTimeSummary(
+  range: 'today' | '7d' | '30d',
+): Promise<ScreenTimeSummary> {
+  if (isNativeShell()) {
+    try {
+      return await invoke<ScreenTimeSummary>('get_screen_time_summary', { range });
+    } catch {
+      // fall through
+    }
+  }
+
+  const buckets =
+    range === 'today'
+      ? Array.from({ length: 24 }, (_, h) => ({
+          label: `${String(h).padStart(2, '0')}:00`,
+          focusedSec: 0,
+          productiveSec: 0,
+          neutralSec: 0,
+          distractingSec: 0,
+          totalSec: 0,
+        }))
+      : Array.from({ length: range === '7d' ? 7 : 30 }, (_, i) => {
+          const d = new Date();
+          d.setDate(d.getDate() - ((range === '7d' ? 6 : 29) - i));
+          return {
+            label: d.toLocaleDateString('en-US', range === '7d' ? { weekday: 'short' } : { month: 'numeric', day: 'numeric' }),
+            focusedSec: 0,
+            productiveSec: 0,
+            neutralSec: 0,
+            distractingSec: 0,
+            totalSec: 0,
+          };
+        });
+
+  return {
+    range,
+    totalSeconds: 0,
+    dailyAverageSeconds: 0,
+    deltaPercent: null,
+    focusScore: 0,
+    pickups: 0,
+    categories: {
+      focusedSec: 0,
+      productiveSec: 0,
+      neutralSec: 0,
+      distractingSec: 0,
+    },
+    buckets,
+    topApps: [],
+    trackingActive: true,
+    hasData: false,
+  };
+}
+
 export async function startBrowserAuthFlow(
   authBaseUrl = 'https://parry-focus.web.app',
 ): Promise<BrowserAuthStart | null> {
   if (!isNativeShell()) return null;
   try {
-    return await invoke<BrowserAuthStart>('start_browser_auth_flow', {
-      authBaseUrl,
-    });
+    return await invoke<BrowserAuthStart>('start_browser_auth_flow', { authBaseUrl });
   } catch {
     return null;
   }
@@ -297,6 +659,18 @@ export async function listenCapsuleSync(
   }
 }
 
+export async function openExternalInstallerUrl(url: string): Promise<void> {
+  if (isNativeShell()) {
+    try {
+      await invoke('plugin:opener|open_url', { url });
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 export async function checkForNativeUpdate(): Promise<UpdateInfo | null> {
   if (!isNativeShell()) return null;
   try {
@@ -307,7 +681,7 @@ export async function checkForNativeUpdate(): Promise<UpdateInfo | null> {
     return {
       available: true,
       version: update.version,
-      notes: update.body || 'Calm focus and stability improvements.',
+      notes: update.body || 'Calm focus, Shield Overlay, and Screen Time improvements.',
       install: async (onProgress) => {
         let downloaded = 0;
         let total = 0;

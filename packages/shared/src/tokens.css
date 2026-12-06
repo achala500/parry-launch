@@ -3,11 +3,11 @@
 :root,
 [data-theme='dark'] {
   --canvas: #090a0d;
-  --s-low: #101217;
-  --s: #171a21;
-  --s-high: #21252f;
+  --s-low: #111318;
+  --s: #181b22;
+  --s-high: #222630;
   --ink: #f5f7fa;
-  --ink-2: #9ba3b4;
+  --ink-2: #8e96a8;
   --hairline: rgba(255, 255, 255, 0.08);
   --hairline-strong: rgba(255, 255, 255, 0.16);
 
@@ -24,6 +24,11 @@
   --status-warn-tonal: rgba(245, 158, 11, 0.16);
   --status-danger: #ef4444;
   --status-danger-tonal: rgba(239, 68, 68, 0.16);
+
+  --cat-focused: #3b82f6;
+  --cat-productive: #10b981;
+  --cat-neutral: #64748b;
+  --cat-distracting: #f59e0b;
 
   --radius-outer: 24px;
   --radius-mid: 16px;
@@ -42,13 +47,13 @@
 }
 
 [data-theme='light'] {
-  --canvas: #f6f7f9;
+  --canvas: #f5f6f8;
   --s-low: #eceef2;
   --s: #ffffff;
   --s-high: #e2e6ee;
   --ink: #0f172a;
   --ink-2: #475569;
-  --hairline: rgba(15, 23, 42, 0.09);
+  --hairline: rgba(15, 23, 42, 0.08);
   --hairline-strong: rgba(15, 23, 42, 0.16);
 
   --accent: #2563eb;
@@ -60,10 +65,15 @@
 
   --status-active: #059669;
   --status-active-tonal: rgba(5, 150, 105, 0.12);
-  --status-warn: #b45309;
+  --status-warn: #d97706;
   --status-warn-tonal: rgba(217, 119, 6, 0.14);
   --status-danger: #dc2626;
   --status-danger-tonal: rgba(220, 38, 38, 0.12);
+
+  --cat-focused: #2563eb;
+  --cat-productive: #059669;
+  --cat-neutral: #94a3b8;
+  --cat-distracting: #d97706;
 }
 
 [data-accent='blue'] {
@@ -382,12 +392,27 @@ body {
   border-radius: var(--radius-pill);
   background-color: var(--ink);
   transform: translateX(0);
-  transition: transform 220ms var(--spring-default);
+  transition:
+    transform 220ms var(--spring-default),
+    width 180ms var(--spring-fast);
 }
 
 .parry-switch[data-checked='true'] .parry-switch-thumb {
   transform: translateX(20px);
   background-color: var(--accent-ink);
+}
+
+.parry-switch:active .parry-switch-thumb {
+  width: 28px;
+}
+
+.parry-switch[data-checked='true']:active .parry-switch-thumb {
+  transform: translateX(16px);
+}
+
+:where(button, a, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .parry-tabs {
@@ -744,6 +769,39 @@ body {
 .parry-hold-pill > :not(.parry-hold-fill) {
   position: relative;
   z-index: 1;
+}
+
+/* Offline-free Studio Film Grain (inline SVG feTurbulence at subtle 2.5% opacity) */
+.parry-grain {
+  position: relative;
+  overflow: hidden;
+}
+
+.parry-grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  z-index: 0;
+}
+
+.parry-grain > * {
+  position: relative;
+  z-index: 1;
+}
+
+.parry-orb-surface {
+  background: radial-gradient(
+    circle at 50% 34%,
+    color-mix(in srgb, var(--accent) 18%, var(--s) 82%) 0%,
+    var(--s-low) 58%,
+    var(--canvas) 100%
+  );
+  border: 1px solid var(--hairline-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -24px rgba(0, 0, 0, 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {

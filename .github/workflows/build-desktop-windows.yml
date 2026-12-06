@@ -23,7 +23,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Install workspace dependencies
-        run: npm ci || npm install
+        run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
 
       - name: Build PARRY Windows installers (.msi & -setup.exe)
         working-directory: apps/desktop
@@ -92,7 +92,7 @@ jobs:
       - name: Generate SHA256SUMS.txt and Private-Repo-Safe OTA latest.json
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.3.0" }
           $ver = $tag.TrimStart('v')
           $outDir = "release-artifacts"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -112,7 +112,7 @@ jobs:
           $releaseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/$($nsisFile.Name)"
           $manifest = @{
             version = $ver
-            notes = "PARRY $tag for Windows - easy browser sign-in, personalized account profiles, reliable focus timers, and built-in help and support."
+            notes = "PARRY $tag for Windows - real app picker with native icons, non-destructive shield overlay, automatic Screen Time insights, and emergency safety override."
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
@@ -133,7 +133,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.2.0" }
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "v0.3.0" }
           $files = (Get-ChildItem -Path "release-artifacts" -File).FullName
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {

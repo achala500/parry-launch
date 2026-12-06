@@ -19,6 +19,24 @@ import { Reveal, onSpecularMove } from '../components/Reveal';
 const BASELINE_RELEASES_BY_LOCALE: Record<Locale, ChangelogEntry[]> = {
   en: [
     {
+      id: 'v0.3.0',
+      version: '0.3.0',
+      title: 'Visual App Picker with Real Icons, Shield Overlay & Screen Time Insights',
+      date: '2026-12-06',
+      channel: 'stable',
+      platforms: ['Windows 11', 'Web Portal', 'Extension'],
+      summary:
+        'A major Windows desktop upgrade introducing real application discovery with native icons, non-destructive always-on-top Shield Overlay blocking, automatic idle-aware Screen Time insights, and an Emergency Override safety valve.',
+      highlights: [
+        'Added visual App Picker with real Windows icons, human names, categories, and one-tap switches (zero manual ID typing).',
+        'Built continuous 400ms non-destructive app and browser-tab shielding that minimizes distractions safely and summons the always-on-top Shield Overlay.',
+        'Added always-on idle-aware Screen Time insights with Today, 7-Day, and 30-Day stacked charts, Focus Score ring, and ranked Most Used Apps.',
+        'Added Essential Always-Allowed safety tools (Settings, Calculator, Phone Link, Windows Security, Task Manager) plus a 10-second Deep Focus Emergency Override.',
+        'Eliminated background PowerShell custom actions from the Windows MSI installer and embedded Microsoft WebView2 bootstrapper cleanly with custom EULA.',
+      ],
+      published: true,
+    },
+    {
       id: 'v0.2.0',
       version: '0.2.0',
       title: 'One-Click Google Sign-In, Account Hub & Calm Focus Polish',
@@ -338,7 +356,13 @@ interface ChangelogPageProps {
 
 export function ChangelogPage({ t: providedT, locale = 'en' }: ChangelogPageProps) {
   const t = providedT ?? createTranslator(locale);
-  const baseline = BASELINE_RELEASES_BY_LOCALE[locale] ?? BASELINE_RELEASES_BY_LOCALE.en;
+  const baseList = BASELINE_RELEASES_BY_LOCALE[locale] ?? BASELINE_RELEASES_BY_LOCALE.en;
+  const baseline = useMemo(() => {
+    const has030 = baseList.some((entry) => entry.version === '0.3.0');
+    if (has030) return baseList;
+    const v030 = BASELINE_RELEASES_BY_LOCALE.en[0];
+    return v030 ? [v030, ...baseList] : baseList;
+  }, [baseList]);
 
   const [remoteReleases, setRemoteReleases] = useState<ChangelogEntry[] | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string>('All');

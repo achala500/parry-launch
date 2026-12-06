@@ -265,7 +265,14 @@ export function LegalPage({
       updated: TOS_VERSION,
       summary: t('heroMetaNote'),
       sections: [
-        { heading: t('story1Title'), body: t('story1Body') },
+        {
+          heading: 'Non-destructive window shielding',
+          body: 'PARRY pauses distractions using standard Windows window minimization so unsaved documents and open tabs are never force-closed or lost. It never alters your system network configuration, never disables Task Manager, and never reads keystrokes.',
+        },
+        {
+          heading: 'Always-allowed safety tools & 10s emergency override',
+          body: 'Essential utilities (Windows Settings, Calculator, Phone Link, Windows Security, Clock, and Task Manager) remain accessible at all times. Even during strict Deep Focus sessions, holding the Emergency Override button continuously for 10 seconds safely releases focus without trapping your computer.',
+        },
         { heading: t('checksumLabel'), body: t('downloadSectionSub') },
         { heading: t('smartScreenNote'), body: t('smartScreenNote') },
       ],

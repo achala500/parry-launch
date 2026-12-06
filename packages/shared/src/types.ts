@@ -9,6 +9,8 @@ export interface EnforcementPolicy {
   name: string;
   difficulty: SessionDifficulty;
   blockedProcesses: string[];
+  blockedTitleKeywords?: string[];
+  alwaysAllowedExes?: string[];
   recoveryIntervalSec: number;
   waitingRoomSec: number;
   enabled: boolean;
@@ -20,6 +22,7 @@ export interface FocusSchedule {
   label: string;
   days: number[];
   startTime: string;
+  endTime?: string;
   durationMin: number;
   policyId: string;
   enabled: boolean;
@@ -36,6 +39,8 @@ export interface FocusSession {
   interceptionsBlocked: number;
   breaksTaken: number;
   completed: boolean;
+  emergencyOverride?: boolean;
+  emergencyOverrideAt?: string;
   startedAt: string;
   endedAt: string;
 }
@@ -48,6 +53,68 @@ export interface SessionBlueprint {
   waitingRoomSec: number;
   recoveryIntervalSec: number;
   targetProcesses: string[];
+}
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  exeName: string;
+  exePath: string;
+  category: string;
+  iconDataUrl: string | null;
+  isRunning: boolean;
+}
+
+export interface InterceptionEvent {
+  appId: string;
+  appName: string;
+  exeName: string;
+  iconDataUrl: string | null;
+  windowTitle: string;
+  difficulty?: string;
+  remainingSec?: number;
+  nextCooldownMin?: number;
+  timestamp: string;
+}
+
+export interface CategoryBreakdown {
+  focusedSec: number;
+  productiveSec: number;
+  neutralSec: number;
+  distractingSec: number;
+}
+
+export interface UsageBucket {
+  label: string;
+  focusedSec: number;
+  productiveSec: number;
+  neutralSec: number;
+  distractingSec: number;
+  totalSec: number;
+}
+
+export interface RankedAppUsage {
+  appId: string;
+  name: string;
+  exeName: string;
+  category: string;
+  seconds: number;
+  sharePct: number;
+  iconDataUrl: string | null;
+}
+
+export interface ScreenTimeSummary {
+  range: 'today' | '7d' | '30d' | string;
+  totalSeconds: number;
+  dailyAverageSeconds: number;
+  deltaPercent: number | null;
+  focusScore: number;
+  pickups: number;
+  categories: CategoryBreakdown;
+  buckets: UsageBucket[];
+  topApps: RankedAppUsage[];
+  trackingActive: boolean;
+  hasData: boolean;
 }
 
 export interface ProcessEntry {
@@ -131,6 +198,8 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+export type UpdateUrgency = 'silent' | 'recommended' | 'critical';
+
 export interface SystemRuntimeConfig {
   announcementEnabled: boolean;
   announcementText: string;
@@ -139,6 +208,9 @@ export interface SystemRuntimeConfig {
   allowSignups: boolean;
   regionalPricingEnabled: boolean;
   downloadsEnabled: boolean;
+  latestVersion?: string;
+  releaseNotes?: string;
+  updateUrgency?: UpdateUrgency;
   updatedAt: string;
   updatedBy: string;
 }
@@ -151,6 +223,10 @@ export const DEFAULT_RUNTIME_CONFIG: SystemRuntimeConfig = {
   allowSignups: true,
   regionalPricingEnabled: true,
   downloadsEnabled: true,
+  latestVersion: '0.3.0',
+  releaseNotes:
+    'PARRY 0.3.0 — Real Windows app picker with native icons, 400ms AV-safe shield overlay, automatic Screen Time insights, and emergency safety override.',
+  updateUrgency: 'silent',
   updatedAt: '',
   updatedBy: '',
 };

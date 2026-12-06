@@ -1,0 +1,14 @@
+PARRY Focus Workspace - End-User Software License & Safety Notice
+Copyright (c) 2026 PARRY. All rights reserved.
+
+1. Overview & Intended Use
+PARRY Focus Workspace ("PARRY") is a desktop focus utility for Microsoft Windows. By installing or running PARRY, you agree to these terms and our plain-language Terms of Service displayed inside the application and at https://parry-focus.web.app/legal/terms.
+
+2. Non-Destructive Focus Shielding & Safety Valve
+PARRY helps reduce distractions using standard, non-destructive Windows window management (minimizing distraction windows rather than terminating processes) and does not modify your system hosts file, network drivers, or operating system security controls. Essential system and safety tools (such as Windows Settings, Calculator, Phone Link, Windows Security, and Task Manager) remain accessible at all times, and a continuous 10-second Emergency Override hold valve is available during strict Focus sessions.
+
+3. Privacy & Local-First Data Ownership
+Screen Time insights, focus rules, schedules, and session history are stored locally on your device. Cloud synchronization and optional interaction diagnostics remain strictly opt-in and can be exported in JSON format or deleted permanently at any time.
+
+4. Open-Source Components & Warranty Disclaimer
+PARRY incorporates third-party open-source software licensed under MIT, Apache-2.0, and BSD-compatible licenses (see https://parry-focus.web.app/legal/licenses). To the maximum extent permitted by applicable law, the software is provided "AS IS", without warranty of any kind, express or implied.

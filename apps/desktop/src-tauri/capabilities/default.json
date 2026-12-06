@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for PARRY frameless main and capsule windows",
-  "windows": ["main", "capsule"],
+  "description": "Default capability for PARRY frameless main, capsule, and shield windows",
+  "windows": ["main", "capsule", "shield"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -13,11 +13,13 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-set-focus",
+    "core:window:allow-set-always-on-top",
     "updater:default",
     "process:default",
     "global-shortcut:default",
     "notification:default",
     "deep-link:default",
-    "opener:default"
+    "opener:default",
+    "autostart:default"
   ]
 }

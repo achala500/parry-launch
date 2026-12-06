@@ -1,6 +1,6 @@
 [package]
 name = "parry-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "PARRY Focus Workspace"
 authors = ["PARRY"]
 edition = "2021"
@@ -20,9 +20,24 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.33"
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.23"
+chrono = { version = "0.4", features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_SystemInformation",
+  "Win32_System_Registry",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com"
+] }
